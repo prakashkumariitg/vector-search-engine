@@ -64,6 +64,7 @@ if(VSEARCH_BUILD_TESTS)
     tests/test_levels.cpp
     tests/test_hnsw_insert.cpp
     tests/test_hnsw_search.cpp
+    tests/test_visited_and_memory.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

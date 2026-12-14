@@ -1,12 +1,13 @@
 // vsearch_bench: load a dataset in fvecs/ivecs form, build an index, time the queries, report recall.
 //
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
-//                 [--index brute|nsw|hnsw] [--m M] [--efc EF_CONSTRUCTION] [--ef EF1,EF2,...]
+//                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
 // then N timed passes over all queries; reports the median pass. For nsw/hnsw, one row per efSearch value;
-// hnsw also reports distance computations per query (exact, unlike time).
+// hnsw also reports distance computations per query (exact, unlike time), memory, and, for each (M, efC)
+// pair in the sweep, the fastest efSearch reaching recall@k >= 0.95.
 
 #include <algorithm>
 #include <chrono>
@@ -34,8 +35,8 @@ struct Options {
   int repeats = 5;
   std::string save_truth;
   std::string index = "brute";
-  std::size_t m = 16;
-  std::size_t efc = 200;
+  std::vector<std::size_t> ms{16};
+  std::vector<std::size_t> efcs{200};
   std::vector<std::size_t> efs{10, 20, 40, 80, 160};
 };
 
@@ -53,7 +54,7 @@ std::vector<std::size_t> parse_list(const std::string& text) {
 
 [[noreturn]] void usage(const char* why) {
   std::fprintf(stderr, "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
-                       "[--save-truth FILE] [--index brute|nsw|hnsw] [--m M] [--efc N] [--ef A,B,...]\n", why);
+                       "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...]\n", why);
   std::exit(2);
 }
 
@@ -70,12 +71,13 @@ Options parse(int argc, char** argv) {
     else if (a == "--repeats") o.repeats = std::stoi(value());
     else if (a == "--save-truth") o.save_truth = value();
     else if (a == "--index") o.index = value();
-    else if (a == "--m") o.m = std::stoul(value());
-    else if (a == "--efc") o.efc = std::stoul(value());
+    else if (a == "--m") o.ms = parse_list(value());
+    else if (a == "--efc") o.efcs = parse_list(value());
     else if (a == "--ef") o.efs = parse_list(value());
     else usage(("unknown argument " + a).c_str());
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
+  if (o.index == "nsw" && (o.ms.size() != 1 || o.efcs.size() != 1)) usage("nsw takes one --m and one --efc");
   if (o.index != "brute" && o.index != "nsw" && o.index != "hnsw") usage("--index must be brute, nsw or hnsw");
   return o;
 }
@@ -144,37 +146,76 @@ int main(int argc, char** argv) try {
                 vsearch::mean_recall_at_k(deep, truth, std::min<std::size_t>(10, truth.dim)), truth.dim,
                 vsearch::mean_recall_at_k(deep, truth, truth.dim));
   } else if (opt.index == "hnsw") {
-    auto start = Clock::now();
-    vsearch::HnswIndex index(base.dim, vsearch::Metric::kL2,
-                             vsearch::HnswParams{.m = opt.m, .ef_construction = opt.efc});
-    for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
-    const auto& g = index.graph();
-    std::printf("index     HNSW, m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, build %.3f s, layers", opt.m,
-                index.params().max_degree, index.params().max_degree0, opt.efc,
-                static_cast<unsigned long long>(index.params().seed), seconds_since(start));
-    for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
-    std::printf("\nsearch    k=%zu, %d timed passes per row, median pass\n", opt.k, opt.repeats);
-    std::printf("%8s %10s %10s %12s %14s\n", "efSearch", "recall@k", "QPS", "us/query", "dist/query");
-    for (const std::size_t ef : opt.efs) {
-      const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); });
-      std::size_t work = 0;
-      for (std::size_t q = 0; q < queries.rows; ++q) {
-        vsearch::SearchStats stats;
-        index.search(queries.row(q), opt.k, ef, &stats);
-        work += stats.distance_computations;
+    struct Best {
+      std::size_t m, efc;
+      double build_s, mib, bytes_per_node;
+      std::size_t ef;  // 0: no efSearch in the sweep reached the target
+      double recall, qps, dist;
+    };
+    std::vector<Best> summary;
+    for (const std::size_t m : opt.ms) {
+      for (const std::size_t efc : opt.efcs) {
+        auto start = Clock::now();
+        vsearch::HnswIndex index(base.dim, vsearch::Metric::kL2,
+                                 vsearch::HnswParams{.m = m, .ef_construction = efc});
+        index.reserve(base.rows);
+        for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
+        const double build_s = seconds_since(start);
+        const auto& g = index.graph();
+        const auto mem = index.memory();
+        const double n = static_cast<double>(base.rows);
+        std::printf("\nindex     HNSW, m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, build %.3f s, layers", m,
+                    index.params().max_degree, index.params().max_degree0, efc,
+                    static_cast<unsigned long long>(index.params().seed), build_s);
+        for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
+        std::printf("\nmemory    %.2f MiB = %.0f B/node: vectors %.0f, links %.0f (%.1f links/node), list headers %.0f, "
+                    "ids %.0f; %zu heap blocks for links\n",
+                    static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,
+                    static_cast<double>(mem.vector_bytes) / n, static_cast<double>(mem.graph.link_bytes) / n,
+                    static_cast<double>(mem.graph.links) / n, static_cast<double>(mem.graph.header_bytes) / n,
+                    static_cast<double>(mem.id_bytes) / n, mem.graph.allocations);
+        std::printf("search    k=%zu, %d timed passes per row, median pass\n", opt.k, opt.repeats);
+        std::printf("%8s %10s %10s %12s %14s\n", "efSearch", "recall@k", "QPS", "us/query", "dist/query");
+        Best best{m, efc, build_s, static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,
+                  0, 0, 0, 0};
+        for (const std::size_t ef : opt.efs) {
+          const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); });
+          std::size_t work = 0;
+          for (std::size_t q = 0; q < queries.rows; ++q) {
+            vsearch::SearchStats stats;
+            index.search(queries.row(q), opt.k, ef, &stats);
+            work += stats.distance_computations;
+          }
+          const double recall = vsearch::mean_recall_at_k(t.results, truth, opt.k);
+          const double qps = nq / t.median, dist = static_cast<double>(work) / nq;
+          std::printf("%8zu %10.4f %10.0f %12.1f %14.1f\n", ef, recall, qps, 1e6 * t.median / nq, dist);
+          if (recall >= 0.95 && qps > best.qps) best = {m, efc, build_s, best.mib, best.bytes_per_node, ef, recall, qps, dist};
+        }
+        summary.push_back(best);
+        if (&m == &opt.ms.back() && &efc == &opt.efcs.back()) {
+          deep.resize(queries.rows);
+          for (std::size_t q = 0; q < queries.rows; ++q) deep[q] = index.search(queries.row(q), truth.dim, truth.dim);
+        }
       }
-      std::printf("%8zu %10.4f %10.0f %12.1f %14.1f\n", ef, vsearch::mean_recall_at_k(t.results, truth, opt.k),
-                  nq / t.median, 1e6 * t.median / nq, static_cast<double>(work) / nq);
     }
-    deep.resize(queries.rows);
-    for (std::size_t q = 0; q < queries.rows; ++q) deep[q] = index.search(queries.row(q), truth.dim, truth.dim);
+    std::printf("\nsummary   fastest efSearch reaching recall@%zu >= 0.95, per (M, efConstruction)\n", opt.k);
+    std::printf("%4s %6s %9s %8s %8s %6s %9s %8s %10s\n", "M", "efC", "build s", "MiB", "B/node", "ef", "recall",
+                "QPS", "dist/q");
+    for (const Best& b : summary) {
+      if (b.ef == 0) {
+        std::printf("%4zu %6zu %9.2f %8.2f %8.0f %6s\n", b.m, b.efc, b.build_s, b.mib, b.bytes_per_node, "none");
+      } else {
+        std::printf("%4zu %6zu %9.2f %8.2f %8.0f %6zu %9.4f %8.0f %10.1f\n", b.m, b.efc, b.build_s, b.mib,
+                    b.bytes_per_node, b.ef, b.recall, b.qps, b.dist);
+      }
+    }
   } else {
     auto start = Clock::now();
     vsearch::NswIndex index(base.dim, vsearch::Metric::kL2,
-                            vsearch::NswParams{.m = opt.m, .ef_construction = opt.efc});
+                            vsearch::NswParams{.m = opt.ms.front(), .ef_construction = opt.efcs.front()});
     for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
-    std::printf("index     flat NSW, m=%zu max_degree=%zu efConstruction=%zu, build %.3f s\n", opt.m,
-                index.params().max_degree, opt.efc, seconds_since(start));
+    std::printf("index     flat NSW, m=%zu max_degree=%zu efConstruction=%zu, build %.3f s\n", opt.ms.front(),
+                index.params().max_degree, opt.efcs.front(), seconds_since(start));
     std::printf("search    k=%zu, %d timed passes per row, median pass\n", opt.k, opt.repeats);
     std::printf("%8s %10s %10s %12s\n", "efSearch", "recall@k", "QPS", "us/query");
     for (const std::size_t ef : opt.efs) {

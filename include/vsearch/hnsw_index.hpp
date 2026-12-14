@@ -35,6 +35,10 @@ class HnswIndex {
   // Throws std::invalid_argument if dim is 0, m < 2, a cap < m, or ef_construction is 0.
   HnswIndex(std::size_t dim, Metric metric, HnswParams params = {});
 
+  // Room for `n` vectors in total, so adding up to n doesn't reallocate (growth by doubling left up to ~2x
+  // the vector memory unused). Optional, like std::vector::reserve.
+  void reserve(std::size_t n);
+
   // Same input rules as the other indexes: right length, finite values, new id.
   void add(VectorId id, std::span<const float> vector);
 
@@ -54,6 +58,22 @@ class HnswIndex {
   const LayeredGraph& graph() const { return graph_; }  // for tests and invariant checks
   VectorId id_of(NodeId node) const { return ids_[node]; }
 
+  // Bytes held, by part. The id map is an estimate (one hash node per id plus the bucket array).
+  struct Memory {
+    std::size_t vector_bytes = 0;
+    std::size_t id_bytes = 0;
+    LayeredGraph::Memory graph;
+    std::size_t total() const { return vector_bytes + id_bytes + graph.total(); }
+  };
+  Memory memory() const {
+    Memory m;
+    m.vector_bytes = data_.capacity() * sizeof(float);
+    m.id_bytes = ids_.capacity() * sizeof(VectorId) + node_of_.bucket_count() * sizeof(void*) +
+                 node_of_.size() * (sizeof(void*) + sizeof(std::pair<const VectorId, NodeId>));
+    m.graph = graph_.memory();
+    return m;
+  }
+
  private:
   std::span<const float> vector_of(NodeId node) const { return {data_.data() + node * dim_, dim_}; }
   void insert(VectorId id, std::span<const float> vector, int level);
@@ -64,10 +84,10 @@ class HnswIndex {
   // Greedy walk (ef = 1) from `from`, on each layer from `top` down to `stop` + 1. Returns where it ends:
   // the starting point for layer `stop`. Used by both insert (phase 1) and search.
   template <typename DistanceFn>
-  NodeId greedy_descent(NodeId from, int top, int stop, DistanceFn&& distance) const {
+  NodeId greedy_descent(NodeId from, int top, int stop, DistanceFn&& distance, VisitedTable& visited) const {
     for (int layer = top; layer > stop; --layer) {
       const NodeId start[] = {from};
-      from = static_cast<NodeId>(search_layer(start, 1, layer_links(layer), distance).front().id);
+      from = static_cast<NodeId>(search_layer(start, 1, layer_links(layer), distance, visited).front().id);
     }
     return from;
   }
@@ -81,6 +101,7 @@ class HnswIndex {
   std::vector<float> data_;                       // row-major, one row per node
   std::vector<VectorId> ids_;                     // node -> user id
   std::unordered_map<VectorId, NodeId> node_of_;
+  VisitedTable visited_;                          // scratch for insertion searches
 };
 
 }  // namespace vsearch

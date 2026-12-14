@@ -1,8 +1,9 @@
 # Restart note
 
-- **Last state (14 Dec, Day 9 done):** `HnswIndex::search` (Algorithm 5) + `SearchStats`; 75 tests; bench
-  `--index hnsw`. SIFT-small recall@10 0.909 / 0.997 at ef 10 / 40 (222 / 461 distances per query).
-- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 10: parameter sweep (M, efC, efSearch)
-  on SIFT-small; recall-vs-QPS table, build time and memory per setting.
-- **Open question:** ef 10 costs 222 distances but 77 µs, i.e. ~350 ns per distance vs ~125 ns in brute force.
-  Where does the rest go: hashing in the visited set, heaps, cache misses on random vectors? Measure on Day 10.
+- **Last state (14 Dec, Day 10 done):** `VisitedTable` (search 1.8× faster), exact link capacities + `reserve`
+  (memory −34%), `memory()`, bench sweep over M × efC; 80 tests.
+- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 11: the neighbour-selection heuristic
+  (Algorithm 4).
+- **Targets for the heuristic, measured with simple selection:** M = 8 recall ceiling 0.939 (661 unreachable
+  layer-0 nodes); SIFT-small layer-1 islands 317 + 289 at M = 16. Both should go away.
+- **Open:** re-time the sweep on a quiet machine before Gate B2 (today's ran at 100% CPU load).

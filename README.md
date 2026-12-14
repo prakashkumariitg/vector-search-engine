@@ -65,21 +65,45 @@ Median of 5 passes, single thread, same machine. At 10,000 vectors the gap is mo
 
 ### HNSW, SIFT-small, recall@10 (m = 16, efConstruction = 200, simple neighbour selection)
 
-| efSearch | recall@10 | µs/query | QPS | distances/query |
+| efSearch | recall@10 | distances/query | µs/query HNSW | µs/query flat NSW (recall) |
 |---|---|---|---|---|
-| 10 | 0.909 | 77 | 12,979 | 222 |
-| 20 | 0.957 | 107 | 9,370 | 311 |
-| 40 | 0.997 | 173 | 5,785 | 461 |
-| 80 | 1.000 | 281 | 3,565 | 704 |
-| 160 | 1.000 | 477 | 2,097 | 1,077 |
+| 10 | 0.909 | 222 | 62 | 76 (0.802) |
+| 20 | 0.957 | 311 | 97 | 115 (0.877) |
+| 40 | 0.997 | 461 | 155 | 178 (0.936) |
+| 80 | 1.000 | 704 | 240 | 252 (0.970) |
+| 160 | 1.000 | 1,077 | 380 | 414 (1.000) |
 
-Median of 7 passes. Distances/query are exact and repeat run to run; µs vary (one run showed 835 µs at ef 160,
-re-runs 459–488). Higher recall than flat NSW at every efSearch (0.909 vs 0.802 at 10, 0.997 vs 0.936 at 40).
-Brute force computes 10,000 distances per query.
+µs: median of 3 interleaved bench runs, each the median of 5 passes, **taken with the machine at 100% CPU load**
+(other processes); upper bounds, spread up to ±40%. On a quiet moment the same HNSW build ran ef 10 in 41.5 µs.
+Distances/query are exact and identical every run. Brute force: 10,000 distances per query.
+
+Day 10 changes behind these numbers (ADR 0010): the visited set became an epoch-marked array (search 1.8×
+faster in an interleaved before/after: 78 → 42 µs at ef 10, 167 → 94 µs at ef 40); link lists are allocated
+once at cap + 1 and `reserve(n)` sizes the vectors exactly (memory 10.67 → 7.04 MiB).
 
 Layer 1 of this graph has an island (Day 8). 66 queries whose region lies in it: recall@10 0.901 vs 0.924 for the
 other 34 at ef 10, 0.995 vs 1.000 at ef 40. A build without the island (upper cap 24) gives the same overall
 recall (0.909 at ef 10): at 10,000 vectors layer 0 makes up for it. To re-check at 1M vectors.
+
+### Parameter sweep, SIFT-small (simple neighbour selection)
+
+Fastest efSearch (of 10, 20, 40, 80, 120, 160, 200) reaching recall@10 ≥ 0.95:
+
+| M | efConstruction | build s | memory MiB (B/node) | efSearch | recall@10 | distances/query |
+|---|---|---|---|---|---|---|
+| 8 | 100 / 200 / 400 | 1.3 / 2.2 / 3.6 | 6.45 (677) | **never**: stops at 0.939 | 0.939 at ef 200 | 842 |
+| 16 | 100 / 200 / 400 | 2.1 / 3.8 / 5.4 | 7.04 (738) | 20 | 0.957 | 311 |
+| 32 | 100 / 200 / 400 | 4.9 / 5.3 / 7.3 | 8.25 (865) | 10 | 0.968 | 341 |
+
+- **efConstruction saturates:** 100, 200 and 400 give the same recall (within 0.003) at every M; only build time
+  grows.
+- **M = 8 has a hard ceiling of 0.939:** 661 of 10,000 layer-0 nodes are unreachable from the entry point (islands;
+  only 7 have no incoming link), and exactly the 61 of 1,000 true top-10 neighbours inside them are what even
+  ef 2000 misses. 1 − 61/1000 = 0.939. No efSearch fixes this; better links (the heuristic) should.
+- **M = 32 sat at 0.99 until ef 200 because of one query:** query 85's whole beam converged in the wrong region
+  (recall 0.1) up to ef 120. On the M = 16 graph it's fine. With 100 queries one query is 0.009 of the mean.
+- Memory: vectors 512 B/node dominate; links grow with M (73 / 136 / 264 B/node); ~40 B/node of `std::vector`
+  headers plus ~20,000 separate heap blocks, which a flat link array (later) removes.
 
 ## Benchmark
 

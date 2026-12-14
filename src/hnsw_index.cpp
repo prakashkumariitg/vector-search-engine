@@ -66,12 +66,13 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
 
   // Phase 1: zoom in. On layers above the new node's level it gets no links: a greedy walk (ef = 1) finds
   // a good starting point for the layer below.
-  std::vector<NodeId> entry_points{greedy_descent(entry, top, level, distance)};
+  std::vector<NodeId> entry_points{greedy_descent(entry, top, level, distance, visited_)};
 
   // Phase 2: link in, on each layer the node lives on, from min(top, level) down to 0.
   for (int layer = std::min(top, level); layer >= 0; --layer) {
     const auto found =
-        search_layer(entry_points, std::max(params_.ef_construction, params_.m), layer_links(layer), distance);
+        search_layer(entry_points, std::max(params_.ef_construction, params_.m), layer_links(layer), distance,
+                     visited_);
     for (const SearchResult& chosen : select_closest(found, params_.m)) {
       const auto neighbour = static_cast<NodeId>(chosen.id);
       graph_.links(node, layer).push_back(neighbour);
@@ -84,6 +85,13 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
   // If level > top, add_node already made this node the entry point.
 }
 
+void HnswIndex::reserve(std::size_t n) {
+  data_.reserve(n * dim_);
+  ids_.reserve(n);
+  node_of_.reserve(n);
+  graph_.reserve(n);
+}
+
 std::vector<SearchResult> HnswIndex::search(std::span<const float> query, std::size_t k, std::size_t ef,
                                             SearchStats* stats) const {
   detail::check_vector(query, dim_, "query");
@@ -94,9 +102,11 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> query, std::s
     ++computed;
     return metric_distance(metric_, query, vector_of(n));
   };
+  // Scratch for the visited marks: one per thread, so concurrent searches don't share it (ADR 0010).
+  thread_local VisitedTable visited;
   // Zoom in through the upper layers greedily, then one wide beam on layer 0.
-  const NodeId start[] = {greedy_descent(graph_.entry_point(), graph_.max_level(), 0, distance)};
-  auto results = search_layer(start, std::max(ef, k), layer_links(0), distance);
+  const NodeId start[] = {greedy_descent(graph_.entry_point(), graph_.max_level(), 0, distance, visited)};
+  auto results = search_layer(start, std::max(ef, k), layer_links(0), distance, visited);
 
   if (results.size() > k) results.resize(k);
   for (SearchResult& r : results) r.id = ids_[r.id];  // node number -> user id

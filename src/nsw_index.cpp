@@ -40,7 +40,7 @@ void NswIndex::add(VectorId id, std::span<const float> vector) {
   const auto found = search_layer(
       entry, std::max(params_.ef_construction, params_.m),
       [&](NodeId n) -> const std::vector<NodeId>& { return links_[n]; },
-      [&](NodeId n) { return metric_distance(metric_, v, vector_of(n)); });
+      [&](NodeId n) { return metric_distance(metric_, v, vector_of(n)); }, visited_);
 
   // 2-4. Link to the m closest, both ways; shrink neighbours that overflow.
   for (const SearchResult& chosen : select_closest(found, params_.m)) {
@@ -67,10 +67,12 @@ std::vector<SearchResult> NswIndex::search(std::span<const float> query, std::si
   detail::check_vector(query, dim_, "query");
   if (k == 0 || size() == 0) return {};
 
+  // Scratch for the visited marks: one per thread, so concurrent searches don't share it (ADR 0010).
+  thread_local VisitedTable visited;
   const NodeId entry[] = {kEntryPoint};
   auto results = search_layer(
       entry, std::max(ef, k), [&](NodeId n) -> const std::vector<NodeId>& { return links_[n]; },
-      [&](NodeId n) { return metric_distance(metric_, query, vector_of(n)); });
+      [&](NodeId n) { return metric_distance(metric_, query, vector_of(n)); }, visited);
   if (results.size() > k) results.resize(k);
   for (SearchResult& r : results) r.id = ids_[r.id];  // node number -> user id
   return results;

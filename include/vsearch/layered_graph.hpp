@@ -24,11 +24,14 @@ class LayeredGraph {
   }
 
   // Adds a node that exists on layers 0..level, with empty link lists. Returns its number (0, 1, 2, ...).
+  // Each list is allocated once with room for cap + 1 links (a list briefly holds one extra before a trim),
+  // instead of growing by doubling: a list that reached 33 used to keep a 64-slot buffer (ADR 0010).
   NodeId add_node(int level) {
     if (level < 0) throw std::invalid_argument("level must be >= 0");
     if (links_.size() >= kNoNode) throw std::length_error("too many nodes");
     const auto node = static_cast<NodeId>(links_.size());
     links_.emplace_back(static_cast<std::size_t>(level) + 1);
+    for (int l = 0; l <= level; ++l) links_.back()[static_cast<std::size_t>(l)].reserve(degree_cap(l) + 1);
     if (layer_sizes_.size() < links_.back().size()) layer_sizes_.resize(links_.back().size(), 0);
     for (int l = 0; l <= level; ++l) ++layer_sizes_[static_cast<std::size_t>(l)];
     if (entry_point_ == kNoNode || level > max_level_) {  // first node, or taller than everyone: new entry point
@@ -38,6 +41,7 @@ class LayeredGraph {
     return node;
   }
 
+  void reserve(std::size_t nodes) { links_.reserve(nodes); }
   std::size_t size() const { return links_.size(); }
   int level(NodeId node) const { return static_cast<int>(links_.at(node).size()) - 1; }
   NodeId entry_point() const { return entry_point_; }  // kNoNode while empty
@@ -48,6 +52,30 @@ class LayeredGraph {
                : 0;
   }
   std::size_t degree_cap(int layer) const { return layer == 0 ? max_degree0_ : max_degree_; }
+
+  // Memory, counted from the containers (capacity, not size), for the bench and ADR 0010.
+  struct Memory {
+    std::size_t link_bytes = 0;    // the NodeId arrays themselves
+    std::size_t header_bytes = 0;  // std::vector headers: one per node, one per (node, layer)
+    std::size_t allocations = 0;   // separate heap blocks (each also costs the allocator ~16 B, not counted)
+    std::size_t links = 0;         // total links stored
+    std::size_t total() const { return link_bytes + header_bytes; }
+  };
+  Memory memory() const {
+    Memory m;
+    m.header_bytes = links_.capacity() * sizeof(links_[0]);
+    m.allocations = links_.capacity() > 0 ? 1 : 0;
+    for (const auto& per_layer : links_) {
+      m.header_bytes += per_layer.capacity() * sizeof(per_layer[0]);
+      m.allocations += per_layer.capacity() > 0 ? 1 : 0;
+      for (const auto& l : per_layer) {
+        m.link_bytes += l.capacity() * sizeof(NodeId);
+        m.allocations += l.capacity() > 0 ? 1 : 0;
+        m.links += l.size();
+      }
+    }
+    return m;
+  }
 
  private:
   // One body for both accessors: Self is LayeredGraph or const LayeredGraph, so constness carries through.
