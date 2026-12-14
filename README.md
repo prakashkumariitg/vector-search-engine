@@ -3,16 +3,29 @@
 An approximate nearest-neighbour search library in C++20, built around an HNSW graph index and measured
 against exact brute-force search.
 
-> Status: **skeleton** (14 Dec 2026): build, tests and CI on GCC, Clang (ASan + UBSan) and MSVC. Distance
-> functions only.
+> Status: **brute-force exact search done** (14 Dec 2026): `BruteForceIndex` with L2 and inner product, checked
+> against a full sort on random data. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: HNSW.
 
 ## Plan
 
-1. **Brute-force exact search**: the ground truth every result is checked against.
+1. ~~**Brute-force exact search**~~ (done): the ground truth every result is checked against.
 2. **HNSW insert and search**: layered graph, neighbour selection heuristic, `M` / `ef_construction` / `ef_search`.
 3. **Recall@10 vs brute force** on SIFT1M, plus queries per second and build time; recall vs speed curves.
 4. **Speed**: SIMD distances, memory layout, concurrent search.
 5. **Integration (later):** a small service behind the AI agent's `VectorIndex` interface, in place of pgvector.
+
+## Usage
+
+```cpp
+#include "vsearch/brute_force_index.hpp"
+
+vsearch::BruteForceIndex index(/*dim=*/3, vsearch::Metric::kL2);
+index.add(1, std::vector<float>{0.1f, 0.2f, 0.3f});
+index.add(2, std::vector<float>{0.9f, 0.8f, 0.7f});
+auto hits = index.search(std::vector<float>{0.0f, 0.2f, 0.3f}, /*k=*/1);  // hits[0].id == 1
+```
+
+Smaller `distance` is always closer: squared L2, or the negated inner product.
 
 ## Build and test
 

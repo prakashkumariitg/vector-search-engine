@@ -25,6 +25,7 @@ endif()
 
 add_library(vsearch
   src/distance.cpp
+  src/brute_force_index.cpp
 )
 target_include_directories(vsearch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(vsearch PRIVATE vsearch_warnings)
@@ -42,6 +43,7 @@ if(VSEARCH_BUILD_TESTS)
   enable_testing()
   add_executable(vsearch_tests
     tests/test_distance.cpp
+    tests/test_brute_force_index.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   include(GoogleTest)
