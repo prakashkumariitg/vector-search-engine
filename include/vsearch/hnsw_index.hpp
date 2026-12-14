@@ -18,12 +18,19 @@ struct SearchStats {
   std::size_t distance_computations = 0;
 };
 
+enum class Selection {
+  kHeuristic,  // paper Algorithm 4: diverse links, keeps links between clusters (default, as in the paper/hnswlib)
+  kSimple,     // paper Algorithm 3: the m closest (for comparison and worked examples)
+};
+
 struct HnswParams {
   std::size_t m = 16;                 // links a new node makes on each of its layers
   std::size_t max_degree = 0;         // cap on upper layers; 0 means m
   std::size_t max_degree0 = 0;        // cap on layer 0; 0 means 2 * m
   std::size_t ef_construction = 200;  // beam width while inserting
   std::uint64_t seed = 42;            // for the random levels: same seed, same graph
+  Selection selection = Selection::kHeuristic;  // used for a new node's links and for trimming
+  bool keep_pruned = false;           // heuristic only: fill up to the limit with skipped candidates
 };
 
 // Hierarchical navigable small world index (Malkov & Yashunin, arXiv 1603.09320).
@@ -91,7 +98,9 @@ class HnswIndex {
     }
     return from;
   }
-  void shrink(NodeId node, int layer);  // keep the layer's cap of links closest to node
+  void shrink(NodeId node, int layer);  // cut node's list on the layer back to its cap, with the selection rule
+  // Chooses up to `limit` of `candidates` (distances measured from `node`) by params_.selection.
+  std::vector<SearchResult> select(std::span<const SearchResult> candidates, std::size_t limit) const;
 
   std::size_t dim_;
   Metric metric_;

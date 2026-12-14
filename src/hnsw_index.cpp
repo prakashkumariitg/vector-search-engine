@@ -73,7 +73,7 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
     const auto found =
         search_layer(entry_points, std::max(params_.ef_construction, params_.m), layer_links(layer), distance,
                      visited_);
-    for (const SearchResult& chosen : select_closest(found, params_.m)) {
+    for (const SearchResult& chosen : select(found, params_.m)) {
       const auto neighbour = static_cast<NodeId>(chosen.id);
       graph_.links(node, layer).push_back(neighbour);
       graph_.links(neighbour, layer).push_back(node);
@@ -114,6 +114,14 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> query, std::s
   return results;
 }
 
+std::vector<SearchResult> HnswIndex::select(std::span<const SearchResult> candidates, std::size_t limit) const {
+  if (params_.selection == Selection::kSimple) return select_closest(candidates, limit);
+  auto between = [this](VectorId a, VectorId b) {
+    return metric_distance(metric_, vector_of(static_cast<NodeId>(a)), vector_of(static_cast<NodeId>(b)));
+  };
+  return select_heuristic(candidates, limit, between, params_.keep_pruned);
+}
+
 void HnswIndex::shrink(NodeId node, int layer) {
   auto& links = graph_.links(node, layer);
   std::vector<SearchResult> candidates;
@@ -122,7 +130,7 @@ void HnswIndex::shrink(NodeId node, int layer) {
     candidates.push_back({other, metric_distance(metric_, vector_of(node), vector_of(other))});
   }
   links.clear();
-  for (const SearchResult& kept : select_closest(candidates, graph_.degree_cap(layer))) {
+  for (const SearchResult& kept : select(candidates, graph_.degree_cap(layer))) {
     links.push_back(static_cast<NodeId>(kept.id));
   }
 }

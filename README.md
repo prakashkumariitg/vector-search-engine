@@ -5,7 +5,8 @@ against exact brute-force search.
 
 > Status: **exact search, dataset loading and measurement done**: brute force reproduces SIFT-small's official
 > ground truth; recall@k and a benchmark tool; graph beam search; a flat NSW graph index; **HNSW insert and
-> search**. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: parameter sweep, then the neighbour-selection heuristic.
+> search** with heuristic neighbour selection; parameter sweeps. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: a graph
+> invariant checker and edge cases (Gate B2).
 
 ## Results so far
 
@@ -63,7 +64,7 @@ Smaller `distance` is always closer: squared L2, or the negated inner product.
 
 Median of 5 passes, single thread, same machine. At 10,000 vectors the gap is modest; it grows with n.
 
-### HNSW, SIFT-small, recall@10 (m = 16, efConstruction = 200, simple neighbour selection)
+### HNSW, SIFT-small, recall@10 (m = 16, efConstruction = 200, simple neighbour selection: the Day 9–10 baseline)
 
 | efSearch | recall@10 | distances/query | µs/query HNSW | µs/query flat NSW (recall) |
 |---|---|---|---|---|
@@ -105,11 +106,28 @@ Fastest efSearch (of 10, 20, 40, 80, 120, 160, 200) reaching recall@10 ≥ 0.95:
 - Memory: vectors 512 B/node dominate; links grow with M (73 / 136 / 264 B/node); ~40 B/node of `std::vector`
   headers plus ~20,000 separate heap blocks, which a flat link array (later) removes.
 
+### Neighbour selection: simple vs heuristic (Day 11, ADR 0011)
+
+SIFT-small, efConstruction 200. Recall and distances per query (exact, load-independent):
+
+| | simple | heuristic (default) |
+|---|---|---|
+| M = 8: unreachable layer-0 nodes; best recall@10 | 661; 0.938 (a ceiling) | 0; 1.000 |
+| M = 16: unreachable layer-1 nodes | 294 (two islands) | 0 |
+| M = 16, ef 10: recall@10 (distances) | 0.909 (222) | 0.937 (204) |
+| M = 16, ef 20: recall@10 (distances) | 0.957 (311) | 0.980 (302) |
+| M = 32, ef 40: recall@10 | 0.989 | 0.996 |
+| layer-0 links per node, M = 16 | 25.8 | 17.3 |
+
+Recall ≥ 0.98 at M = 16 costs 302 distances per query instead of 461 (−35%). `keep_pruned` (fill to M with
+skipped candidates) is off: slightly higher recall per ef, more work per unit of recall, slower builds.
+
 ## Benchmark
 
 ```sh
 ./build/vsearch_bench                       # SIFT-small, k = 10, 5 timed passes
 ./build/vsearch_bench --k 100 --repeats 7 --save-truth our_truth.ivecs
+./build/vsearch_bench --index hnsw --m 8,16,32 --efc 200 --selection simple   # compare with the default heuristic
 ./build/vsearch_bench --index nsw --m 16 --efc 200 --ef 10,20,40,80,160
 ```
 

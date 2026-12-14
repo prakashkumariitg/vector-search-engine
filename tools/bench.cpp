@@ -2,6 +2,7 @@
 //
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
 //                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
+//                 [--selection heuristic|simple] [--keep-pruned]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
@@ -38,6 +39,8 @@ struct Options {
   std::vector<std::size_t> ms{16};
   std::vector<std::size_t> efcs{200};
   std::vector<std::size_t> efs{10, 20, 40, 80, 160};
+  std::string selection = "heuristic";
+  bool keep_pruned = false;
 };
 
 std::vector<std::size_t> parse_list(const std::string& text) {
@@ -54,7 +57,8 @@ std::vector<std::size_t> parse_list(const std::string& text) {
 
 [[noreturn]] void usage(const char* why) {
   std::fprintf(stderr, "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
-                       "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...]\n", why);
+                       "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
+                       "[--selection heuristic|simple] [--keep-pruned]\n", why);
   std::exit(2);
 }
 
@@ -74,9 +78,12 @@ Options parse(int argc, char** argv) {
     else if (a == "--m") o.ms = parse_list(value());
     else if (a == "--efc") o.efcs = parse_list(value());
     else if (a == "--ef") o.efs = parse_list(value());
+    else if (a == "--selection") o.selection = value();
+    else if (a == "--keep-pruned") o.keep_pruned = true;
     else usage(("unknown argument " + a).c_str());
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
+  if (o.selection != "heuristic" && o.selection != "simple") usage("--selection must be heuristic or simple");
   if (o.index == "nsw" && (o.ms.size() != 1 || o.efcs.size() != 1)) usage("nsw takes one --m and one --efc");
   if (o.index != "brute" && o.index != "nsw" && o.index != "hnsw") usage("--index must be brute, nsw or hnsw");
   return o;
@@ -157,17 +164,40 @@ int main(int argc, char** argv) try {
       for (const std::size_t efc : opt.efcs) {
         auto start = Clock::now();
         vsearch::HnswIndex index(base.dim, vsearch::Metric::kL2,
-                                 vsearch::HnswParams{.m = m, .ef_construction = efc});
+                                 vsearch::HnswParams{.m = m, .ef_construction = efc,
+                                                     .selection = opt.selection == "simple" ? vsearch::Selection::kSimple
+                                                                                            : vsearch::Selection::kHeuristic,
+                                                     .keep_pruned = opt.keep_pruned});
         index.reserve(base.rows);
         for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
         const double build_s = seconds_since(start);
         const auto& g = index.graph();
         const auto mem = index.memory();
         const double n = static_cast<double>(base.rows);
-        std::printf("\nindex     HNSW, m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, build %.3f s, layers", m,
+        std::printf("\nindex     HNSW (%s%s), m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, build %.3f s, layers",
+                    opt.selection.c_str(), opt.keep_pruned ? ", keep pruned" : "", m,
                     index.params().max_degree, index.params().max_degree0, efc,
                     static_cast<unsigned long long>(index.params().seed), build_s);
         for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
+        std::printf("\nreach     unreachable from the entry point, per layer:");
+        for (int l = 0; l <= g.max_level(); ++l) {
+          std::vector<bool> seen(g.size(), false);
+          std::vector<vsearch::NodeId> todo{g.entry_point()};
+          seen[g.entry_point()] = true;
+          std::size_t reached = 1;
+          while (!todo.empty()) {
+            const vsearch::NodeId cur = todo.back();
+            todo.pop_back();
+            for (const vsearch::NodeId next : g.links(cur, l)) {
+              if (!seen[next]) {
+                seen[next] = true;
+                ++reached;
+                todo.push_back(next);
+              }
+            }
+          }
+          std::printf(" L%d %zu", l, g.layer_size(l) - reached);
+        }
         std::printf("\nmemory    %.2f MiB = %.0f B/node: vectors %.0f, links %.0f (%.1f links/node), list headers %.0f, "
                     "ids %.0f; %zu heap blocks for links\n",
                     static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,

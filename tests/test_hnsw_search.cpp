@@ -36,7 +36,8 @@ std::vector<VectorId> ids_of(const std::vector<SearchResult>& r) {
 
 // Day 8's worked example graph (A..F), built with fixed levels.
 HnswIndex lesson_graph() {
-  HnswIndex index(1, Metric::kL2, HnswParams{.m = 2, .max_degree = 2, .max_degree0 = 4, .ef_construction = 100});
+  HnswIndex index(1, Metric::kL2, HnswParams{.m = 2, .max_degree = 2, .max_degree0 = 4, .ef_construction = 100,
+                                          .selection = vsearch::Selection::kSimple});
   const std::vector<std::pair<float, int>> inserts{{0.0f, 1}, {10.0f, 0}, {20.0f, 2},
                                                    {12.0f, 0}, {5.0f, 1},  {8.0f, 1}};
   for (const auto& [x, level] : inserts) index.add_with_level(index.size(), std::vector<float>{x}, level);
@@ -123,21 +124,24 @@ TEST(HnswSearch, ResultsAreSortedSizedAndUseUserIds) {
   EXPECT_EQ(index.search(pts[0], 10, 2).size(), 10u);     // ef < k: the beam is widened to k
 }
 
-// Approximate search can miss even an exact copy of a stored vector when the beam is narrow: the search stops
-// in a local minimum first. Measured on this tiny graph: 41 / 47 / 50 of 50 stored vectors find themselves first
-// at ef 1 / 5 / 10. Pinned here so a change in search quality shows up.
+// Approximate search can miss even an exact copy of a stored vector when the beam is narrow: greedy stops in a
+// local minimum first. Measured on this tiny graph, simple selection: 41 / 47 / 50 of 50 stored vectors find
+// themselves at ef 1 / 5 / 10. The heuristic's diverse links fix it: 50 of 50 even at ef 1 (Day 11).
 TEST(HnswSearch, StoredVectorsFindThemselvesOnceTheBeamIsWideEnough) {
   std::mt19937 rng(23);
-  HnswIndex index(4, Metric::kL2, HnswParams{.m = 4, .ef_construction = 20});
   const auto pts = random_points(50, 4, rng);
-  for (std::size_t i = 0; i < pts.size(); ++i) index.add(1000 + i, pts[i]);
-  auto self_found = [&](std::size_t ef) {
+  auto self_found = [&](vsearch::Selection selection, std::size_t ef) {
+    HnswIndex index(4, Metric::kL2, HnswParams{.m = 4, .ef_construction = 20, .selection = selection});
+    for (std::size_t i = 0; i < pts.size(); ++i) index.add(1000 + i, pts[i]);
     std::size_t found = 0;
     for (std::size_t i = 0; i < pts.size(); ++i) found += index.search(pts[i], 1, ef)[0].id == 1000 + i ? 1 : 0;
     return found;
   };
-  EXPECT_LT(self_found(1), 50u);   // a beam of 1 misses some: greedy gets stuck
-  EXPECT_EQ(self_found(10), 50u);  // a beam of 10 finds every one
+  using vsearch::Selection;
+  EXPECT_LT(self_found(Selection::kSimple, 1), 50u);  // greedy gets stuck with the m closest as links
+  EXPECT_EQ(self_found(Selection::kSimple, 10), 50u);
+  EXPECT_GE(self_found(Selection::kHeuristic, 1), self_found(Selection::kSimple, 1));
+  EXPECT_EQ(self_found(Selection::kHeuristic, 10), 50u);
 }
 
 TEST(HnswSearch, EmptySingleAndBadQueries) {
