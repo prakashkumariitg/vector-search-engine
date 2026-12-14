@@ -12,12 +12,6 @@ namespace vsearch {
 
 namespace {
 
-// "a is a better hit than b": closer, or as close with a smaller id.
-bool closer(const SearchResult& a, const SearchResult& b) {
-  if (a.distance != b.distance) return a.distance < b.distance;
-  return a.id < b.id;
-}
-
 void check_vector(std::span<const float> v, std::size_t dim, const char* what) {
   if (v.size() != dim) {
     throw std::invalid_argument(std::string(what) + " has " + std::to_string(v.size()) +

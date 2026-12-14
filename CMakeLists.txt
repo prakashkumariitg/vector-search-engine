@@ -57,6 +57,7 @@ if(VSEARCH_BUILD_TESTS)
     tests/test_brute_force_index.cpp
     tests/test_vecs_io.cpp
     tests/test_recall.cpp
+    tests/test_graph_search.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

@@ -19,4 +19,11 @@ struct SearchResult {
   friend bool operator==(const SearchResult&, const SearchResult&) = default;
 };
 
+// The one ordering every index uses: "a is a better hit than b" = closer, or as close with a smaller id.
+// Equal distances ordered by id make every result deterministic and comparable across indexes.
+inline bool closer(const SearchResult& a, const SearchResult& b) {
+  if (a.distance != b.distance) return a.distance < b.distance;
+  return a.id < b.id;
+}
+
 }  // namespace vsearch
