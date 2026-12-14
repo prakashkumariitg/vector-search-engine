@@ -3,8 +3,18 @@
 An approximate nearest-neighbour search library in C++20, built around an HNSW graph index and measured
 against exact brute-force search.
 
-> Status: **brute-force search and dataset loading done**: `BruteForceIndex` (L2, inner product) checked against a
-> full sort; a strict fvecs/ivecs loader checked on SIFT-small. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: recall@k.
+> Status: **exact search, dataset loading and measurement done**: brute force reproduces SIFT-small's official
+> ground truth; recall@k and a benchmark tool. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: graph search (HNSW).
+
+## Results so far
+
+Hardware: AMD Ryzen 7 7435HS, single thread, Release (GCC 14, -O3). SIFT-small: 10,000 × 128, 100 queries.
+
+| What | Result |
+|---|---|
+| Brute force vs the official ground truth (top-100, 100 queries) | same distance at all 10,000 ranks; 18 ids differ, all exact ties; recall@10 = 1.0 |
+| Brute force speed | 1,232 µs/query (811 QPS), median of 7 passes |
+| Why that slow | one float accumulator: each add waits for the last. 4 accumulators: 3.4× faster (scratch test). SIMD comes at gate B5 |
 
 ## Plan
 
@@ -34,6 +44,13 @@ Smaller `distance` is always closer: squared L2, or the negated inner product.
 ```
 
 `data/` is git-ignored. Tests that need the real dataset are skipped when it isn't there.
+
+## Benchmark
+
+```sh
+./build/vsearch_bench                       # SIFT-small, k = 10, 5 timed passes
+./build/vsearch_bench --k 100 --repeats 7 --save-truth our_truth.ivecs
+```
 
 ## Build and test
 

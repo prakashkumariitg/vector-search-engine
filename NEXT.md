@@ -1,8 +1,7 @@
 # Restart note
 
-- **Last state (14 Dec, Day 2 done):** fvecs/ivecs loader + SIFT-small download script; 28 tests. Gate B1 needs
-  Days 3–6.
-- **Next command:** `./scripts/download_siftsmall.sh && cmake --build build && ctest --test-dir build`, then Day 3:
-  `recall_at_k` and brute-force ground truth for SIFT-small, compared with the official file.
-- **Open question:** if our brute force and the official ground truth differ, is every difference an exact tie in
-  distance? (Decide how the test treats ties before writing it.)
+- **Last state (14 Dec, Day 3 done):** recall@k, brute force matches the official ground truth (18 tie swaps),
+  `vsearch_bench`; 36 tests. Gate B1 needs Days 4–6.
+- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 4: `search_layer` (paper Algorithm 2)
+  on a graph we build by hand.
+- **Open question:** search_layer needs "visited": a hash set for now, or the generation-counter array right away?
