@@ -63,17 +63,10 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
 
   const std::span<const float> v = vector_of(node);
   auto distance = [&](NodeId n) { return metric_distance(metric_, v, vector_of(n)); };
-  auto layer_links = [&](int layer) {
-    return [this, layer](NodeId n) -> const std::vector<NodeId>& { return graph_.links(n, layer); };
-  };
 
   // Phase 1: zoom in. On layers above the new node's level it gets no links: a greedy walk (ef = 1) finds
   // a good starting point for the layer below.
-  std::vector<NodeId> entry_points{entry};
-  for (int layer = top; layer > level; --layer) {
-    const auto closest = search_layer(entry_points, 1, layer_links(layer), distance);
-    entry_points = {static_cast<NodeId>(closest.front().id)};
-  }
+  std::vector<NodeId> entry_points{greedy_descent(entry, top, level, distance)};
 
   // Phase 2: link in, on each layer the node lives on, from min(top, level) down to 0.
   for (int layer = std::min(top, level); layer >= 0; --layer) {
@@ -89,6 +82,26 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
     for (const SearchResult& r : found) entry_points.push_back(static_cast<NodeId>(r.id));
   }
   // If level > top, add_node already made this node the entry point.
+}
+
+std::vector<SearchResult> HnswIndex::search(std::span<const float> query, std::size_t k, std::size_t ef,
+                                            SearchStats* stats) const {
+  detail::check_vector(query, dim_, "query");
+  if (k == 0 || size() == 0) return {};
+
+  std::size_t computed = 0;
+  auto distance = [&](NodeId n) {
+    ++computed;
+    return metric_distance(metric_, query, vector_of(n));
+  };
+  // Zoom in through the upper layers greedily, then one wide beam on layer 0.
+  const NodeId start[] = {greedy_descent(graph_.entry_point(), graph_.max_level(), 0, distance)};
+  auto results = search_layer(start, std::max(ef, k), layer_links(0), distance);
+
+  if (results.size() > k) results.resize(k);
+  for (SearchResult& r : results) r.id = ids_[r.id];  // node number -> user id
+  if (stats != nullptr) stats->distance_computations = computed;
+  return results;
 }
 
 void HnswIndex::shrink(NodeId node, int layer) {

@@ -1,8 +1,8 @@
 # Restart note
 
-- **Last state (14 Dec, Day 8 done):** `HnswIndex::add` (Algorithm 1); 68 tests. SIFT-small build 4.7 s. Layer 1
-  splits into two islands (317 + 289) with simple selection: measured, explained, fix is Day 11.
-- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 9: HNSW search (Algorithm 5) and
-  recall vs brute force; add `--index hnsw` to the bench.
-- **Open question:** does the layer-1 island hurt recall at layer 0, or does efSearch recover it? Measure queries
-  whose true neighbours are in the island separately.
+- **Last state (14 Dec, Day 9 done):** `HnswIndex::search` (Algorithm 5) + `SearchStats`; 75 tests; bench
+  `--index hnsw`. SIFT-small recall@10 0.909 / 0.997 at ef 10 / 40 (222 / 461 distances per query).
+- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 10: parameter sweep (M, efC, efSearch)
+  on SIFT-small; recall-vs-QPS table, build time and memory per setting.
+- **Open question:** ef 10 costs 222 distances but 77 µs, i.e. ~350 ns per distance vs ~125 ns in brute force.
+  Where does the rest go: hashing in the visited set, heaps, cache misses on random vectors? Measure on Day 10.

@@ -13,6 +13,11 @@
 
 namespace vsearch {
 
+// Optional counters filled in by HnswIndex::search: work done, independent of machine speed.
+struct SearchStats {
+  std::size_t distance_computations = 0;
+};
+
 struct HnswParams {
   std::size_t m = 16;                 // links a new node makes on each of its layers
   std::size_t max_degree = 0;         // cap on upper layers; 0 means m
@@ -36,6 +41,12 @@ class HnswIndex {
   // As add, with the level chosen by the caller instead of at random. For tests and worked examples.
   void add_with_level(VectorId id, std::span<const float> vector, int level);
 
+  // Algorithm 5: greedy (ef = 1) from the entry point down to layer 1, then a beam search of width
+  // max(ef, k) on layer 0. Returns the (approximately) k closest, closest first; equal distances in insertion
+  // order; user ids. If stats is given, it receives the number of distance computations.
+  std::vector<SearchResult> search(std::span<const float> query, std::size_t k, std::size_t ef,
+                                   SearchStats* stats = nullptr) const;
+
   std::size_t dim() const { return dim_; }
   std::size_t size() const { return ids_.size(); }
   bool contains(VectorId id) const { return node_of_.contains(id); }
@@ -46,6 +57,20 @@ class HnswIndex {
  private:
   std::span<const float> vector_of(NodeId node) const { return {data_.data() + node * dim_, dim_}; }
   void insert(VectorId id, std::span<const float> vector, int level);
+  // A function giving a node's links on one layer, for search_layer.
+  auto layer_links(int layer) const {
+    return [this, layer](NodeId n) -> const std::vector<NodeId>& { return graph_.links(n, layer); };
+  }
+  // Greedy walk (ef = 1) from `from`, on each layer from `top` down to `stop` + 1. Returns where it ends:
+  // the starting point for layer `stop`. Used by both insert (phase 1) and search.
+  template <typename DistanceFn>
+  NodeId greedy_descent(NodeId from, int top, int stop, DistanceFn&& distance) const {
+    for (int layer = top; layer > stop; --layer) {
+      const NodeId start[] = {from};
+      from = static_cast<NodeId>(search_layer(start, 1, layer_links(layer), distance).front().id);
+    }
+    return from;
+  }
   void shrink(NodeId node, int layer);  // keep the layer's cap of links closest to node
 
   std::size_t dim_;

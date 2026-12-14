@@ -1,11 +1,12 @@
 // vsearch_bench: load a dataset in fvecs/ivecs form, build an index, time the queries, report recall.
 //
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
-//                 [--index brute|nsw] [--m M] [--efc EF_CONSTRUCTION] [--ef EF1,EF2,...]
+//                 [--index brute|nsw|hnsw] [--m M] [--efc EF_CONSTRUCTION] [--ef EF1,EF2,...]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
-// then N timed passes over all queries; reports the median pass. For nsw, one row per efSearch value.
+// then N timed passes over all queries; reports the median pass. For nsw/hnsw, one row per efSearch value;
+// hnsw also reports distance computations per query (exact, unlike time).
 
 #include <algorithm>
 #include <chrono>
@@ -18,6 +19,7 @@
 #include <vector>
 
 #include "vsearch/brute_force_index.hpp"
+#include "vsearch/hnsw_index.hpp"
 #include "vsearch/nsw_index.hpp"
 #include "vsearch/recall.hpp"
 #include "vsearch/vecs_io.hpp"
@@ -51,7 +53,7 @@ std::vector<std::size_t> parse_list(const std::string& text) {
 
 [[noreturn]] void usage(const char* why) {
   std::fprintf(stderr, "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
-                       "[--save-truth FILE] [--index brute|nsw] [--m M] [--efc N] [--ef A,B,...]\n", why);
+                       "[--save-truth FILE] [--index brute|nsw|hnsw] [--m M] [--efc N] [--ef A,B,...]\n", why);
   std::exit(2);
 }
 
@@ -74,7 +76,7 @@ Options parse(int argc, char** argv) {
     else usage(("unknown argument " + a).c_str());
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
-  if (o.index != "brute" && o.index != "nsw") usage("--index must be brute or nsw");
+  if (o.index != "brute" && o.index != "nsw" && o.index != "hnsw") usage("--index must be brute, nsw or hnsw");
   return o;
 }
 
@@ -141,6 +143,31 @@ int main(int argc, char** argv) try {
     std::printf("recall    @1 %.4f   @10 %.4f   @%zu %.4f\n", vsearch::mean_recall_at_k(deep, truth, 1),
                 vsearch::mean_recall_at_k(deep, truth, std::min<std::size_t>(10, truth.dim)), truth.dim,
                 vsearch::mean_recall_at_k(deep, truth, truth.dim));
+  } else if (opt.index == "hnsw") {
+    auto start = Clock::now();
+    vsearch::HnswIndex index(base.dim, vsearch::Metric::kL2,
+                             vsearch::HnswParams{.m = opt.m, .ef_construction = opt.efc});
+    for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
+    const auto& g = index.graph();
+    std::printf("index     HNSW, m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, build %.3f s, layers", opt.m,
+                index.params().max_degree, index.params().max_degree0, opt.efc,
+                static_cast<unsigned long long>(index.params().seed), seconds_since(start));
+    for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
+    std::printf("\nsearch    k=%zu, %d timed passes per row, median pass\n", opt.k, opt.repeats);
+    std::printf("%8s %10s %10s %12s %14s\n", "efSearch", "recall@k", "QPS", "us/query", "dist/query");
+    for (const std::size_t ef : opt.efs) {
+      const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); });
+      std::size_t work = 0;
+      for (std::size_t q = 0; q < queries.rows; ++q) {
+        vsearch::SearchStats stats;
+        index.search(queries.row(q), opt.k, ef, &stats);
+        work += stats.distance_computations;
+      }
+      std::printf("%8zu %10.4f %10.0f %12.1f %14.1f\n", ef, vsearch::mean_recall_at_k(t.results, truth, opt.k),
+                  nq / t.median, 1e6 * t.median / nq, static_cast<double>(work) / nq);
+    }
+    deep.resize(queries.rows);
+    for (std::size_t q = 0; q < queries.rows; ++q) deep[q] = index.search(queries.row(q), truth.dim, truth.dim);
   } else {
     auto start = Clock::now();
     vsearch::NswIndex index(base.dim, vsearch::Metric::kL2,
