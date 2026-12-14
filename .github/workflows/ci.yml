@@ -1,0 +1,33 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc, Release
+            os: ubuntu-latest
+            cxx: g++
+            flags: -DCMAKE_BUILD_TYPE=Release
+          - name: clang, Debug, ASan + UBSan
+            os: ubuntu-latest
+            cxx: clang++
+            flags: -DCMAKE_BUILD_TYPE=Debug -DVSEARCH_SANITIZE=ON
+          - name: MSVC, Release
+            os: windows-latest
+            cxx: cl
+            flags: ""
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} ${{ matrix.flags }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
