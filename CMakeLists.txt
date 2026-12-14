@@ -18,6 +18,12 @@ else()
                          $<$<BOOL:${VSEARCH_WERROR}>:-Werror>)
 endif()
 
+# MinGW: link the C++ runtime statically. Otherwise the exe loads whichever libstdc++-6.dll comes first on PATH
+# (Git for Windows ships its own), and a mismatched one fails at start-up with 0xc0000139.
+if(MINGW)
+  add_link_options(-static-libgcc -static-libstdc++)
+endif()
+
 if(VSEARCH_SANITIZE AND NOT MSVC)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
   add_link_options(-fsanitize=address,undefined)
@@ -26,6 +32,7 @@ endif()
 add_library(vsearch
   src/distance.cpp
   src/brute_force_index.cpp
+  src/vecs_io.cpp
 )
 target_include_directories(vsearch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(vsearch PRIVATE vsearch_warnings)
@@ -44,8 +51,10 @@ if(VSEARCH_BUILD_TESTS)
   add_executable(vsearch_tests
     tests/test_distance.cpp
     tests/test_brute_force_index.cpp
+    tests/test_vecs_io.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
+  target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
   include(GoogleTest)
   gtest_discover_tests(vsearch_tests)
 endif()

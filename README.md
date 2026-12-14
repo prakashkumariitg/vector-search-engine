@@ -3,8 +3,8 @@
 An approximate nearest-neighbour search library in C++20, built around an HNSW graph index and measured
 against exact brute-force search.
 
-> Status: **brute-force exact search done** (14 Dec 2026): `BruteForceIndex` with L2 and inner product, checked
-> against a full sort on random data. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: HNSW.
+> Status: **brute-force search and dataset loading done**: `BruteForceIndex` (L2, inner product) checked against a
+> full sort; a strict fvecs/ivecs loader checked on SIFT-small. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: recall@k.
 
 ## Plan
 
@@ -26,6 +26,14 @@ auto hits = index.search(std::vector<float>{0.0f, 0.2f, 0.3f}, /*k=*/1);  // hit
 ```
 
 Smaller `distance` is always closer: squared L2, or the negated inner product.
+
+## Data
+
+```sh
+./scripts/download_siftsmall.sh     # SIFT-small (5 MB) into data/siftsmall/, verified by SHA-256
+```
+
+`data/` is git-ignored. Tests that need the real dataset are skipped when it isn't there.
 
 ## Build and test
 
