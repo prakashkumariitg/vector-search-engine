@@ -1,7 +1,8 @@
 # Restart note
 
-- **Last state (14 Dec, Day 4 done):** `search_layer` (Algorithm 2) with tests; 45 tests. Gate B1 needs Days 5–6.
-- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 5: flat NSW insertion (connect to M,
-  reverse links, shrink over-full lists) and recall@10 on SIFT-small at several ef.
-- **Open question:** when a neighbour's list overflows, shrink by distance only (simple) today; the heuristic is Day 11.
-  Where should the shrink code live so the heuristic can replace it cleanly?
+- **Last state (14 Dec, Day 5 done):** flat `NswIndex` + `vsearch_bench --index nsw`; SIFT-small recall@10 0.936
+  at 203 µs (efSearch 40); 53 tests. Gate B1 needs Day 6 (levels).
+- **Next command:** `cmake --build build && ./build/vsearch_bench --index nsw`, then Day 6: random level generator
+  (mL = 1/ln M) and the multi-layer structure.
+- **Open question:** orphaned nodes: does HNSW (layers + heuristic) remove them on inner product, or only reduce them?
+  Measure, don't assume.

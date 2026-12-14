@@ -34,6 +34,7 @@ add_library(vsearch
   src/brute_force_index.cpp
   src/vecs_io.cpp
   src/recall.cpp
+  src/nsw_index.cpp
 )
 target_include_directories(vsearch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(vsearch PRIVATE vsearch_warnings)
@@ -58,6 +59,7 @@ if(VSEARCH_BUILD_TESTS)
     tests/test_vecs_io.cpp
     tests/test_recall.cpp
     tests/test_graph_search.cpp
+    tests/test_nsw_index.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

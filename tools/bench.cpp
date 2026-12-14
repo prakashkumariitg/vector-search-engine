@@ -1,10 +1,11 @@
 // vsearch_bench: load a dataset in fvecs/ivecs form, build an index, time the queries, report recall.
 //
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
+//                 [--index brute|nsw] [--m M] [--efc EF_CONSTRUCTION] [--ef EF1,EF2,...]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
-// then N timed passes over all queries; reports the median pass.
+// then N timed passes over all queries; reports the median pass. For nsw, one row per efSearch value.
 
 #include <algorithm>
 #include <chrono>
@@ -12,10 +13,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "vsearch/brute_force_index.hpp"
+#include "vsearch/nsw_index.hpp"
 #include "vsearch/recall.hpp"
 #include "vsearch/vecs_io.hpp"
 
@@ -28,11 +31,27 @@ struct Options {
   std::size_t k = 10;
   int repeats = 5;
   std::string save_truth;
+  std::string index = "brute";
+  std::size_t m = 16;
+  std::size_t efc = 200;
+  std::vector<std::size_t> efs{10, 20, 40, 80, 160};
 };
+
+std::vector<std::size_t> parse_list(const std::string& text) {
+  std::vector<std::size_t> out;
+  std::size_t start = 0;
+  while (start <= text.size()) {
+    const std::size_t comma = text.find(',', start);
+    out.push_back(std::stoul(text.substr(start, comma - start)));
+    if (comma == std::string::npos) break;
+    start = comma + 1;
+  }
+  return out;
+}
 
 [[noreturn]] void usage(const char* why) {
   std::fprintf(stderr, "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
-                       "[--save-truth FILE]\n", why);
+                       "[--save-truth FILE] [--index brute|nsw] [--m M] [--efc N] [--ef A,B,...]\n", why);
   std::exit(2);
 }
 
@@ -48,9 +67,14 @@ Options parse(int argc, char** argv) {
     else if (a == "--k") o.k = std::stoul(value());
     else if (a == "--repeats") o.repeats = std::stoi(value());
     else if (a == "--save-truth") o.save_truth = value();
+    else if (a == "--index") o.index = value();
+    else if (a == "--m") o.m = std::stoul(value());
+    else if (a == "--efc") o.efc = std::stoul(value());
+    else if (a == "--ef") o.efs = parse_list(value());
     else usage(("unknown argument " + a).c_str());
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
+  if (o.index != "brute" && o.index != "nsw") usage("--index must be brute or nsw");
   return o;
 }
 
@@ -71,38 +95,69 @@ int main(int argc, char** argv) try {
   std::printf("dataset   %s: %zu base x %zu dims, %zu queries, truth top-%zu\n", opt.prefix.c_str(),
               base.rows, base.dim, queries.rows, truth.dim);
 
-  auto start = Clock::now();
-  vsearch::BruteForceIndex index(base.dim, vsearch::Metric::kL2);
-  for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
-  std::printf("index     brute force, build %.3f s\n", seconds_since(start));
-
-  // One pass searches every query. Search for the truth's full depth once, for recall at several k.
-  auto run_pass = [&](std::size_t k) {
-    std::vector<std::vector<vsearch::SearchResult>> results(queries.rows);
-    for (std::size_t q = 0; q < queries.rows; ++q) results[q] = index.search(queries.row(q), k);
-    return results;
+  // Times `search(query_row)` over all queries: one warm-up pass, then opt.repeats timed passes.
+  struct Timed {
+    std::vector<std::vector<vsearch::SearchResult>> results;
+    double median, min, max;
   };
-  run_pass(opt.k);  // warm-up: caches, page faults
+  auto time_passes = [&](auto&& search) {
+    auto pass = [&] {
+      std::vector<std::vector<vsearch::SearchResult>> results(queries.rows);
+      for (std::size_t q = 0; q < queries.rows; ++q) results[q] = search(queries.row(q));
+      return results;
+    };
+    pass();  // warm-up: caches, page faults
+    Timed t{};
+    std::vector<double> secs;
+    for (int r = 0; r < opt.repeats; ++r) {
+      const auto start = Clock::now();
+      t.results = pass();
+      secs.push_back(seconds_since(start));
+    }
+    std::sort(secs.begin(), secs.end());
+    t.median = secs[secs.size() / 2];
+    t.min = secs.front();
+    t.max = secs.back();
+    return t;
+  };
+  const double nq = static_cast<double>(queries.rows);
+  std::vector<std::vector<vsearch::SearchResult>> deep;  // top-(truth depth), for --save-truth
 
-  std::vector<double> pass_seconds;
-  std::vector<std::vector<vsearch::SearchResult>> results;
-  for (int r = 0; r < opt.repeats; ++r) {
-    start = Clock::now();
-    results = run_pass(opt.k);
-    pass_seconds.push_back(seconds_since(start));
+  if (opt.index == "brute") {
+    auto start = Clock::now();
+    vsearch::BruteForceIndex index(base.dim, vsearch::Metric::kL2);
+    for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
+    std::printf("index     brute force, build %.3f s\n", seconds_since(start));
+
+    const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k); });
+    const double qps = nq / t.median;
+    std::printf("search    k=%zu, %d timed passes, median %.4f s/pass (min %.4f, max %.4f)\n", opt.k,
+                opt.repeats, t.median, t.min, t.max);
+    std::printf("speed     %.0f QPS, %.1f us/query (single thread)\n", qps, 1e6 / qps);
+    std::printf("recall@%zu %.4f\n", opt.k, vsearch::mean_recall_at_k(t.results, truth, opt.k));
+
+    deep.resize(queries.rows);
+    for (std::size_t q = 0; q < queries.rows; ++q) deep[q] = index.search(queries.row(q), truth.dim);
+    std::printf("recall    @1 %.4f   @10 %.4f   @%zu %.4f\n", vsearch::mean_recall_at_k(deep, truth, 1),
+                vsearch::mean_recall_at_k(deep, truth, std::min<std::size_t>(10, truth.dim)), truth.dim,
+                vsearch::mean_recall_at_k(deep, truth, truth.dim));
+  } else {
+    auto start = Clock::now();
+    vsearch::NswIndex index(base.dim, vsearch::Metric::kL2,
+                            vsearch::NswParams{.m = opt.m, .ef_construction = opt.efc});
+    for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
+    std::printf("index     flat NSW, m=%zu max_degree=%zu efConstruction=%zu, build %.3f s\n", opt.m,
+                index.params().max_degree, opt.efc, seconds_since(start));
+    std::printf("search    k=%zu, %d timed passes per row, median pass\n", opt.k, opt.repeats);
+    std::printf("%8s %10s %10s %12s\n", "efSearch", "recall@k", "QPS", "us/query");
+    for (const std::size_t ef : opt.efs) {
+      const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); });
+      std::printf("%8zu %10.4f %10.0f %12.1f\n", ef, vsearch::mean_recall_at_k(t.results, truth, opt.k),
+                  nq / t.median, 1e6 * t.median / nq);
+    }
+    deep.resize(queries.rows);
+    for (std::size_t q = 0; q < queries.rows; ++q) deep[q] = index.search(queries.row(q), truth.dim, truth.dim);
   }
-  std::sort(pass_seconds.begin(), pass_seconds.end());
-  const double median = pass_seconds[pass_seconds.size() / 2];
-  const double qps = static_cast<double>(queries.rows) / median;
-  std::printf("search    k=%zu, %d timed passes, median %.4f s/pass (min %.4f, max %.4f)\n", opt.k,
-              opt.repeats, median, pass_seconds.front(), pass_seconds.back());
-  std::printf("speed     %.0f QPS, %.1f us/query (single thread)\n", qps, 1e6 / qps);
-  std::printf("recall@%zu %.4f\n", opt.k, vsearch::mean_recall_at_k(results, truth, opt.k));
-
-  const auto deep = run_pass(truth.dim);
-  std::printf("recall    @1 %.4f   @10 %.4f   @%zu %.4f\n", vsearch::mean_recall_at_k(deep, truth, 1),
-              vsearch::mean_recall_at_k(deep, truth, std::min<std::size_t>(10, truth.dim)), truth.dim,
-              vsearch::mean_recall_at_k(deep, truth, truth.dim));
 
   if (!opt.save_truth.empty()) {
     vsearch::IntMatrix ours{queries.rows, truth.dim, {}};

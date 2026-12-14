@@ -4,8 +4,8 @@ An approximate nearest-neighbour search library in C++20, built around an HNSW g
 against exact brute-force search.
 
 > Status: **exact search, dataset loading and measurement done**: brute force reproduces SIFT-small's official
-> ground truth; recall@k and a benchmark tool; graph beam search (`search_layer`). CI on GCC, Clang (ASan + UBSan)
-> and MSVC. Next: building the graph (NSW insertion), then layers (HNSW).
+> ground truth; recall@k and a benchmark tool; graph beam search; a flat NSW graph index. CI on GCC, Clang
+> (ASan + UBSan) and MSVC. Next: layers (HNSW).
 
 ## Results so far
 
@@ -16,6 +16,7 @@ Hardware: AMD Ryzen 7 7435HS, single thread, Release (GCC 14, -O3). SIFT-small: 
 | Brute force vs the official ground truth (top-100, 100 queries) | same distance at all 10,000 ranks; 18 ids differ, all exact ties; recall@10 = 1.0 |
 | Brute force speed | 1,232 µs/query (811 QPS), median of 7 passes |
 | Graph beam search, 2,000-node kNN graph (16 dims, test data) | recall@10 0.825 / 0.939 / 0.98 / 1.0 at ef 10 / 20 / 40 / 80; ef = 10 examines 260 of 2,000 nodes |
+| Flat NSW, SIFT-small (m = 16, efConstruction = 200, build 5.2 s) | see the table below; 0 of 10,000 nodes unreachable |
 | Why that slow | one float accumulator: each add waits for the last. 4 accumulators: 3.4× faster (scratch test). SIMD comes at gate B5 |
 
 ## Plan
@@ -47,11 +48,25 @@ Smaller `distance` is always closer: squared L2, or the negated inner product.
 
 `data/` is git-ignored. Tests that need the real dataset are skipped when it isn't there.
 
+### Flat NSW vs brute force, SIFT-small, recall@10
+
+| efSearch | recall@10 | µs/query | QPS |
+|---|---|---|---|
+| 10 | 0.802 | 96 | 10,378 |
+| 20 | 0.877 | 142 | 7,050 |
+| 40 | 0.936 | 203 | 4,927 |
+| 80 | 0.970 | 308 | 3,252 |
+| 160 | 1.000 | 489 | 2,045 |
+| brute force | 1.000 | 1,283 | 780 |
+
+Median of 5 passes, single thread, same machine. At 10,000 vectors the gap is modest; it grows with n.
+
 ## Benchmark
 
 ```sh
 ./build/vsearch_bench                       # SIFT-small, k = 10, 5 timed passes
 ./build/vsearch_bench --k 100 --repeats 7 --save-truth our_truth.ivecs
+./build/vsearch_bench --index nsw --m 16 --efc 200 --ef 10,20,40,80,160
 ```
 
 ## Build and test

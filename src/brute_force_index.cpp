@@ -6,23 +6,12 @@
 #include <stdexcept>
 #include <string>
 
+#include "check_vector.hpp"
 #include "vsearch/distance.hpp"
 
 namespace vsearch {
 
-namespace {
-
-void check_vector(std::span<const float> v, std::size_t dim, const char* what) {
-  if (v.size() != dim) {
-    throw std::invalid_argument(std::string(what) + " has " + std::to_string(v.size()) +
-                                " values, the index has dimension " + std::to_string(dim));
-  }
-  if (!std::all_of(v.begin(), v.end(), [](float x) { return std::isfinite(x); })) {
-    throw std::invalid_argument(std::string(what) + " contains NaN or infinity");
-  }
-}
-
-}  // namespace
+using detail::check_vector;
 
 BruteForceIndex::BruteForceIndex(std::size_t dim, Metric metric) : dim_(dim), metric_(metric) {
   if (dim == 0) throw std::invalid_argument("dimension must be at least 1");
@@ -40,13 +29,7 @@ void BruteForceIndex::add(VectorId id, std::span<const float> vector) {
 
 float BruteForceIndex::distance(std::span<const float> query, std::size_t row) const {
   const std::span<const float> stored(data_.data() + row * dim_, dim_);
-  switch (metric_) {
-    case Metric::kL2:
-      return l2_squared(query, stored);
-    case Metric::kInnerProduct:
-      return -inner_product(query, stored);
-  }
-  return 0.0f;  // unreachable; keeps every compiler quiet
+  return metric_distance(metric_, query, stored);
 }
 
 std::vector<SearchResult> BruteForceIndex::search(std::span<const float> query, std::size_t k) const {
