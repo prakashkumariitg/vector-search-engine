@@ -83,7 +83,7 @@ std::vector<std::vector<float>> random_points(std::size_t n, std::size_t dim, st
 TEST(HnswInsert, ReproducesTheLessonExample) {
   HnswIndex index(1, Metric::kL2, HnswParams{.m = 2, .max_degree = 2, .max_degree0 = 4, .ef_construction = 100});
   enum : NodeId { A, B, C, D, E, F };
-  const std::vector<std::pair<float, int>> inserts{{0, 1}, {10, 0}, {20, 2}, {12, 0}, {5, 1}};
+  const std::vector<std::pair<float, int>> inserts{{0.0f, 1}, {10.0f, 0}, {20.0f, 2}, {12.0f, 0}, {5.0f, 1}};
   for (const auto& [x, level] : inserts) index.add_with_level(index.size(), std::vector<float>{x}, level);
 
   EXPECT_EQ(index.graph().entry_point(), C);  // C (level 2) took over from A
