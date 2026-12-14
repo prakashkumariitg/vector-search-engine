@@ -4,8 +4,8 @@ An approximate nearest-neighbour search library in C++20, built around an HNSW g
 against exact brute-force search.
 
 > Status: **exact search, dataset loading and measurement done**: brute force reproduces SIFT-small's official
-> ground truth; recall@k and a benchmark tool; graph beam search; a flat NSW graph index; random levels and the
-> layered graph structure for HNSW. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: HNSW insert and search.
+> ground truth; recall@k and a benchmark tool; graph beam search; a flat NSW graph index; HNSW insertion across
+> layers. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: HNSW search.
 
 ## Results so far
 
@@ -18,6 +18,7 @@ Hardware: AMD Ryzen 7 7435HS, single thread, Release (GCC 14, -O3). SIFT-small: 
 | Graph beam search, 2,000-node kNN graph (16 dims, test data) | recall@10 0.825 / 0.939 / 0.98 / 1.0 at ef 10 / 20 / 40 / 80; ef = 10 examines 260 of 2,000 nodes |
 | Flat NSW, SIFT-small (m = 16, efConstruction = 200, build 5.2 s) | see the table below; 0 of 10,000 nodes unreachable |
 | Random levels, M = 16, 1,000,000 draws | layers 1–4 hold 62,350 / 3,877 / 243 / 13 nodes (expected n/16^l: 62,500 / 3,906 / 244 / 15) |
+| HNSW insertion, SIFT-small (m = 16, efConstruction = 200) | build 4.7 s; layers 10,000 / 606 / 35 / 1; layer 1 splits into two islands (317 + 289) with simple neighbour selection: the paper's Fig. 2 problem, fixed by the heuristic later |
 | Why that slow | one float accumulator: each add waits for the last. 4 accumulators: 3.4× faster (scratch test). SIMD comes at gate B5 |
 
 ## Plan

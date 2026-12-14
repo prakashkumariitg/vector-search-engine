@@ -1,0 +1,107 @@
+#include "vsearch/hnsw_index.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+#include "check_vector.hpp"
+#include "vsearch/distance.hpp"
+#include "vsearch/neighbour_selection.hpp"
+
+namespace vsearch {
+
+namespace {
+
+// Fills in default caps and checks everything. Runs first in the constructor's initializer list, so every
+// member is built from parameters already known to be valid.
+HnswParams validated(std::size_t dim, HnswParams p) {
+  if (p.max_degree == 0) p.max_degree = p.m;
+  if (p.max_degree0 == 0) p.max_degree0 = 2 * p.m;
+  if (dim == 0) throw std::invalid_argument("dimension must be at least 1");
+  if (p.m < 2) throw std::invalid_argument("m must be at least 2");
+  if (p.max_degree < p.m || p.max_degree0 < p.m) throw std::invalid_argument("degree caps must be at least m");
+  if (p.ef_construction == 0) throw std::invalid_argument("ef_construction must be at least 1");
+  return p;
+}
+
+}  // namespace
+
+HnswIndex::HnswIndex(std::size_t dim, Metric metric, HnswParams params)
+    : dim_(dim),
+      metric_(metric),
+      params_(validated(dim, params)),
+      levels_(params_.m, params_.seed),
+      graph_(params_.max_degree, params_.max_degree0) {}
+
+void HnswIndex::add(VectorId id, std::span<const float> vector) {
+  detail::check_vector(vector, dim_, "vector");
+  if (node_of_.contains(id)) throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
+  insert(id, vector, levels_.next());
+}
+
+void HnswIndex::add_with_level(VectorId id, std::span<const float> vector, int level) {
+  detail::check_vector(vector, dim_, "vector");
+  if (node_of_.contains(id)) throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
+  if (level < 0) throw std::invalid_argument("level must be >= 0");
+  insert(id, vector, level);
+}
+
+void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
+  if (size() >= LayeredGraph::kNoNode) throw std::length_error("too many vectors");
+
+  // Read the entry point and top layer BEFORE adding the node: add_node makes a taller node the entry point,
+  // and the new node must not start its search from itself.
+  const NodeId entry = graph_.entry_point();
+  const int top = graph_.max_level();
+
+  const NodeId node = graph_.add_node(level);
+  data_.insert(data_.end(), vector.begin(), vector.end());
+  ids_.push_back(id);
+  node_of_.emplace(id, node);
+  if (entry == LayeredGraph::kNoNode) return;  // the first node: nothing to link to
+
+  const std::span<const float> v = vector_of(node);
+  auto distance = [&](NodeId n) { return metric_distance(metric_, v, vector_of(n)); };
+  auto layer_links = [&](int layer) {
+    return [this, layer](NodeId n) -> const std::vector<NodeId>& { return graph_.links(n, layer); };
+  };
+
+  // Phase 1: zoom in. On layers above the new node's level it gets no links: a greedy walk (ef = 1) finds
+  // a good starting point for the layer below.
+  std::vector<NodeId> entry_points{entry};
+  for (int layer = top; layer > level; --layer) {
+    const auto closest = search_layer(entry_points, 1, layer_links(layer), distance);
+    entry_points = {static_cast<NodeId>(closest.front().id)};
+  }
+
+  // Phase 2: link in, on each layer the node lives on, from min(top, level) down to 0.
+  for (int layer = std::min(top, level); layer >= 0; --layer) {
+    const auto found =
+        search_layer(entry_points, std::max(params_.ef_construction, params_.m), layer_links(layer), distance);
+    for (const SearchResult& chosen : select_closest(found, params_.m)) {
+      const auto neighbour = static_cast<NodeId>(chosen.id);
+      graph_.links(node, layer).push_back(neighbour);
+      graph_.links(neighbour, layer).push_back(node);
+      if (graph_.links(neighbour, layer).size() > graph_.degree_cap(layer)) shrink(neighbour, layer);
+    }
+    entry_points.clear();  // all results seed the next layer down
+    for (const SearchResult& r : found) entry_points.push_back(static_cast<NodeId>(r.id));
+  }
+  // If level > top, add_node already made this node the entry point.
+}
+
+void HnswIndex::shrink(NodeId node, int layer) {
+  auto& links = graph_.links(node, layer);
+  std::vector<SearchResult> candidates;
+  candidates.reserve(links.size());
+  for (const NodeId other : links) {
+    candidates.push_back({other, metric_distance(metric_, vector_of(node), vector_of(other))});
+  }
+  links.clear();
+  for (const SearchResult& kept : select_closest(candidates, graph_.degree_cap(layer))) {
+    links.push_back(static_cast<NodeId>(kept.id));
+  }
+}
+
+}  // namespace vsearch
