@@ -127,6 +127,7 @@ TEST(NeighbourSelection, TwoFarApartClustersStayConnectedOnlyWithTheHeuristic) {
   auto build = [&](Selection selection, std::uint64_t seed) {
     HnswIndex index(dim, Metric::kL2, HnswParams{.m = 6, .ef_construction = 40, .seed = seed, .selection = selection});
     for (std::size_t i = 0; i < pts.size(); ++i) index.add(i, pts[i]);
+    EXPECT_TRUE(index.check().ok()) << index.check().summary();
     return index;
   };
   auto cross_links = [&](const HnswIndex& index) {

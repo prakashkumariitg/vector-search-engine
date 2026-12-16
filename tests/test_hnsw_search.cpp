@@ -57,18 +57,45 @@ TEST(HnswSearch, ReproducesTheLessonTrace) {
   EXPECT_EQ(ids_of(index.search(std::vector<float>{11}, 1, 1)), (std::vector<VectorId>{B}));  // exercise 1
 }
 
-// efSearch >= n makes layer 0 exhaustive over what it can reach; layer 0 is fully reachable here,
-// so the answer must equal brute force exactly, for both metrics.
-TEST(HnswSearch, EfAtLeastNEqualsBruteForce) {
+// efSearch >= n makes layer 0 exhaustive over what it can reach, so the answer must equal brute force over the
+// *reachable* nodes, for both metrics. With L2 every node is reachable here; inner product left 2 of 400
+// unreachable (found by the invariant checker on Day 12: the test had passed by luck because those two were never
+// in a top 10). So brute force is built over the nodes a walk from the entry point reaches on layer 0.
+TEST(HnswSearch, EfAtLeastNEqualsBruteForceOverReachableNodes) {
   std::mt19937 rng(21);
   for (const Metric metric : {Metric::kL2, Metric::kInnerProduct}) {
     const auto pts = random_points(400, 8, rng);
     HnswIndex index(8, metric, HnswParams{.m = 8, .ef_construction = 60, .seed = 3});
-    vsearch::BruteForceIndex exact(8, metric);
-    for (std::size_t i = 0; i < pts.size(); ++i) {
-      index.add(i, pts[i]);
-      exact.add(i, pts[i]);
+    for (std::size_t i = 0; i < pts.size(); ++i) index.add(i, pts[i]);
+    const auto report = index.check();
+    ASSERT_TRUE(report.ok()) << report.summary();
+    if (metric == Metric::kL2) {
+      ASSERT_EQ(report.unreachable_per_layer[0], 0u) << report.summary();
     }
+
+    const auto& g = index.graph();
+    std::vector<bool> seen(g.size(), false);
+    std::vector<vsearch::NodeId> todo{g.entry_point()};
+    seen[g.entry_point()] = true;
+    while (!todo.empty()) {
+      const auto cur = todo.back();
+      todo.pop_back();
+      for (const auto next : g.links(cur, 0)) {
+        if (!seen[next]) {
+          seen[next] = true;
+          todo.push_back(next);
+        }
+      }
+    }
+    vsearch::BruteForceIndex exact(8, metric);
+    std::size_t reachable = 0;
+    for (vsearch::NodeId node = 0; node < g.size(); ++node) {
+      if (seen[node]) {
+        exact.add(index.id_of(node), pts[index.id_of(node)]);
+        ++reachable;
+      }
+    }
+    EXPECT_EQ(g.size() - reachable, report.unreachable_per_layer[0]);  // the checker's count agrees
     for (const auto& q : random_points(20, 8, rng)) EXPECT_EQ(index.search(q, 10, 400), exact.search(q, 10));
   }
 }
@@ -83,6 +110,7 @@ TEST(HnswSearch, RecallRisesWithEfAndWorkIsFarBelowBruteForce) {
     index.add(i, pts[i]);
     exact.add(i, pts[i]);
   }
+  ASSERT_TRUE(index.check().ok()) << index.check().summary();
   const auto queries = random_points(100, dim, rng);
   vsearch::IntMatrix truth{queries.size(), k, {}};
   for (const auto& q : queries) {

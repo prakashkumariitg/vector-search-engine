@@ -36,6 +36,7 @@ add_library(vsearch
   src/recall.cpp
   src/nsw_index.cpp
   src/hnsw_index.cpp
+  src/graph_check.cpp
 )
 target_include_directories(vsearch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(vsearch PRIVATE vsearch_warnings)
@@ -66,6 +67,7 @@ if(VSEARCH_BUILD_TESTS)
     tests/test_hnsw_search.cpp
     tests/test_visited_and_memory.cpp
     tests/test_neighbour_selection.cpp
+    tests/test_graph_check.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

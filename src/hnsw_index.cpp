@@ -85,6 +85,25 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
   // If level > top, add_node already made this node the entry point.
 }
 
+GraphReport HnswIndex::check() const {
+  GraphReport r = check_graph(graph_);
+  const std::size_t n = graph_.size();  // rule 8: the index's tables agree with the graph
+  if (ids_.size() != n) r.add(std::to_string(ids_.size()) + " ids for " + std::to_string(n) + " nodes");
+  if (node_of_.size() != ids_.size()) {
+    r.add("id map has " + std::to_string(node_of_.size()) + " entries for " + std::to_string(ids_.size()) + " ids");
+  }
+  for (NodeId node = 0; node < ids_.size(); ++node) {
+    const auto it = node_of_.find(ids_[node]);
+    if (it == node_of_.end() || it->second != node) {
+      r.add("node " + std::to_string(node) + ": id " + std::to_string(ids_[node]) + " doesn't map back to it");
+    }
+  }
+  if (data_.size() != n * dim_) {
+    r.add(std::to_string(data_.size()) + " floats stored, expected " + std::to_string(n * dim_));
+  }
+  return r;
+}
+
 void HnswIndex::reserve(std::size_t n) {
   data_.reserve(n * dim_);
   ids_.reserve(n);

@@ -5,8 +5,8 @@ against exact brute-force search.
 
 > Status: **exact search, dataset loading and measurement done**: brute force reproduces SIFT-small's official
 > ground truth; recall@k and a benchmark tool; graph beam search; a flat NSW graph index; **HNSW insert and
-> search** with heuristic neighbour selection; parameter sweeps. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: a graph
-> invariant checker and edge cases (Gate B2).
+> search** with heuristic neighbour selection; parameter sweeps; a graph invariant checker run after every build in
+> the tests. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: edge cases, inner product and cosine (Gate B2).
 
 ## Results so far
 
@@ -121,6 +121,13 @@ SIFT-small, efConstruction 200. Recall and distances per query (exact, load-inde
 
 Recall ≥ 0.98 at M = 16 costs 302 distances per query instead of 461 (−35%). `keep_pruned` (fill to M with
 skipped candidates) is off: slightly higher recall per ef, more work per unit of recall, slower builds.
+
+### Graph invariants (Day 12, ADR 0012)
+
+`HnswIndex::check()` verifies 8 rules (caps, no self or duplicate links, links to existing nodes on that layer,
+entry point on the top layer, layer sizes, id map, vector storage) and reports unreachable nodes per layer. It
+runs after every build in the tests. SIFT-small: all rules hold, 0 unreachable on every layer. Found on day one:
+inner product leaves nodes unreachable even with the heuristic (58 of 1,500 random vectors; L2: 0).
 
 ## Benchmark
 

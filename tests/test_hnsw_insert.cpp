@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <iostream>
 #include <limits>
-#include <queue>
 #include <random>
 #include <set>
 #include <stdexcept>
@@ -25,47 +24,6 @@ namespace {
 std::set<NodeId> on(const HnswIndex& index, NodeId node, int layer) {
   const auto& l = index.graph().links(node, layer);
   return {l.begin(), l.end()};
-}
-
-// Structural invariants of a layered graph; returns the first problem or "".
-std::string structure_problem(const LayeredGraph& g) {
-  for (NodeId node = 0; node < g.size(); ++node) {
-    for (int layer = 0; layer <= g.level(node); ++layer) {
-      const auto& l = g.links(node, layer);
-      const std::string where = "node " + std::to_string(node) + " layer " + std::to_string(layer);
-      if (l.size() > g.degree_cap(layer)) return where + ": over its cap";
-      if (std::set<NodeId>(l.begin(), l.end()).size() != l.size()) return where + ": duplicate link";
-      for (const NodeId other : l) {
-        if (other == node) return where + ": self-link";
-        if (other >= g.size()) return where + ": link to a missing node";
-        if (g.level(other) < layer) return where + ": link to a node that isn't on this layer";
-      }
-    }
-  }
-  if (g.size() > 0 && g.level(g.entry_point()) != g.max_level()) return "entry point is not on the top layer";
-  return "";
-}
-
-// Nodes on `layer` that a search starting at the entry point can't reach on that layer.
-std::size_t unreachable_on(const LayeredGraph& g, int layer) {
-  if (g.size() == 0) return 0;
-  std::vector<bool> seen(g.size(), false);
-  std::queue<NodeId> todo;
-  seen[g.entry_point()] = true;
-  todo.push(g.entry_point());
-  std::size_t reached = 1;
-  while (!todo.empty()) {
-    const NodeId cur = todo.front();
-    todo.pop();
-    for (const NodeId next : g.links(cur, layer)) {
-      if (!seen[next]) {
-        seen[next] = true;
-        ++reached;
-        todo.push(next);
-      }
-    }
-  }
-  return g.layer_size(layer) - reached;
 }
 
 std::vector<std::vector<float>> random_points(std::size_t n, std::size_t dim, std::mt19937& rng) {
@@ -109,6 +67,7 @@ TEST(HnswInsert, ReproducesTheLessonExample) {
   EXPECT_EQ(on(index, B, 0), (std::set<NodeId>{A, D, E, F}));  // dropped C (tie with A at 10, larger id)
   EXPECT_EQ(on(index, E, 0), (std::set<NodeId>{A, B, F}));
   EXPECT_EQ(index.graph().entry_point(), C);  // F isn't taller
+  EXPECT_TRUE(index.check().ok()) << index.check().summary();
 }
 
 TEST(HnswInsert, KeepsItsStructureOnRandomData) {
@@ -117,13 +76,16 @@ TEST(HnswInsert, KeepsItsStructureOnRandomData) {
   for (const auto& p : random_points(2000, 16, rng)) index.add(index.size(), p);
 
   const auto& g = index.graph();
-  EXPECT_EQ(structure_problem(g), "");
+  const auto report = index.check();  // every structural rule (ADR 0012)
+  EXPECT_TRUE(report.ok()) << report.summary();
   EXPECT_EQ(g.size(), 2000u);
   EXPECT_EQ(g.layer_size(0), 2000u);
   std::cout << "[ info ] 2000 x 16, M=8: top layer " << g.max_level() << "; per layer: nodes (unreachable)";
-  for (int l = 0; l <= g.max_level(); ++l) std::cout << " | " << g.layer_size(l) << " (" << unreachable_on(g, l) << ")";
+  for (int l = 0; l <= g.max_level(); ++l) {
+    std::cout << " | " << g.layer_size(l) << " (" << report.unreachable_per_layer[static_cast<std::size_t>(l)] << ")";
+  }
   std::cout << "\n";
-  EXPECT_LE(unreachable_on(g, 0), g.size() / 100);
+  EXPECT_LE(report.unreachable_per_layer[0], g.size() / 100);
   // Upper layers orphan more (cap M instead of 2M): 22 of 259 on layer 1 here. Reported, not yet required;
   // re-measured after the heuristic (Day 11). An orphan on layer 1 is still on layer 0, so it can be found.
 }
@@ -176,6 +138,7 @@ TEST(HnswInsert, SameSeedSameGraphDifferentSeedDifferentGraph) {
   auto build = [&](std::uint64_t seed) {
     HnswIndex index(8, Metric::kL2, HnswParams{.m = 6, .ef_construction = 40, .seed = seed});
     for (std::size_t i = 0; i < pts.size(); ++i) index.add(i, pts[i]);
+    EXPECT_TRUE(index.check().ok()) << index.check().summary();
     return index;
   };
   const HnswIndex a = build(5), b = build(5), c = build(6);
@@ -203,4 +166,5 @@ TEST(HnswInsert, RejectsBadInputAndParameters) {
   EXPECT_THROW(index.add_with_level(2, std::vector<float>{1, 1}, -1), std::invalid_argument);
   EXPECT_EQ(index.size(), 1u);
   EXPECT_EQ(index.graph().size(), 1u);  // a rejected add leaves no half-added node behind
+  EXPECT_TRUE(index.check().ok()) << index.check().summary();
 }

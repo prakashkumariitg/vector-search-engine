@@ -53,6 +53,14 @@ class LayeredGraph {
   }
   std::size_t degree_cap(int layer) const { return layer == 0 ? max_degree0_ : max_degree_; }
 
+  // Tests only: states a corrupt file could produce (Day 16), so the invariant checker's rules 6 and 7 can be
+  // tested now. Normal code never calls these.
+  void set_entry_point_for_testing(NodeId node, int max_level) {
+    entry_point_ = node;
+    max_level_ = max_level;
+  }
+  void set_layer_size_for_testing(int layer, std::size_t size) { layer_sizes_.at(static_cast<std::size_t>(layer)) = size; }
+
   // Memory, counted from the containers (capacity, not size), for the bench and ADR 0010.
   struct Memory {
     std::size_t link_bytes = 0;    // the NodeId arrays themselves

@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "vsearch/graph_check.hpp"
 #include "vsearch/graph_search.hpp"
 #include "vsearch/layered_graph.hpp"
 #include "vsearch/level_generator.hpp"
@@ -64,6 +65,10 @@ class HnswIndex {
   const HnswParams& params() const { return params_; }
   const LayeredGraph& graph() const { return graph_; }  // for tests and invariant checks
   VectorId id_of(NodeId node) const { return ids_[node]; }
+
+  // Graph invariants (check_graph) plus the index's own: one id per node, the id map agrees, vector storage holds
+  // exactly size() * dim floats. Empty violations = all hold. For tests and after loading (ADR 0012).
+  GraphReport check() const;
 
   // Bytes held, by part. The id map is an estimate (one hash node per id plus the bucket array).
   struct Memory {
