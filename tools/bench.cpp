@@ -179,24 +179,15 @@ int main(int argc, char** argv) try {
                     index.params().max_degree, index.params().max_degree0, efc,
                     static_cast<unsigned long long>(index.params().seed), build_s);
         for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
-        std::printf("\nreach     unreachable from the entry point, per layer:");
-        for (int l = 0; l <= g.max_level(); ++l) {
-          std::vector<bool> seen(g.size(), false);
-          std::vector<vsearch::NodeId> todo{g.entry_point()};
-          seen[g.entry_point()] = true;
-          std::size_t reached = 1;
-          while (!todo.empty()) {
-            const vsearch::NodeId cur = todo.back();
-            todo.pop_back();
-            for (const vsearch::NodeId next : g.links(cur, l)) {
-              if (!seen[next]) {
-                seen[next] = true;
-                ++reached;
-                todo.push_back(next);
-              }
-            }
-          }
-          std::printf(" L%d %zu", l, g.layer_size(l) - reached);
+        // Every number below comes from a graph that passed the invariant checker (ADR 0012); a broken graph stops here.
+        const auto report = index.check();
+        std::printf("\ncheck     %s; unreachable from the entry point, per layer:", report.ok() ? "all 8 rules hold" : "FAILED");
+        for (std::size_t l = 0; l < report.unreachable_per_layer.size(); ++l) {
+          std::printf(" L%zu %zu", l, report.unreachable_per_layer[l]);
+        }
+        if (!report.ok()) {
+          std::fprintf(stderr, "\n%s\n", report.summary().c_str());
+          return 1;
         }
         std::printf("\nmemory    %.2f MiB = %.0f B/node: vectors %.0f, links %.0f (%.1f links/node), list headers %.0f, "
                     "ids %.0f; %zu heap blocks for links\n",
