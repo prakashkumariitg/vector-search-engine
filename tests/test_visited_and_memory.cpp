@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <random>
 #include <vector>
 
@@ -77,13 +78,16 @@ TEST(HnswMemory, CountsVectorsLinksAndHeaders) {
   }
   EXPECT_EQ(m.graph.links, links);
   EXPECT_GE(m.graph.link_bytes, links * sizeof(vsearch::NodeId));  // capacity >= size
-  EXPECT_GE(m.graph.header_bytes, (n + lists) * sizeof(std::vector<vsearch::NodeId>));
+  EXPECT_GE(m.graph.header_bytes, n * (sizeof(int) + sizeof(std::uint32_t)));  // level + upper offset per node
+  EXPECT_LE(m.graph.allocations, 4u);  // flat layout (ADR 0015): four arrays, not one block per list
+  EXPECT_GT(lists, n);
   EXPECT_GE(m.vector_bytes, n * dim * sizeof(float));
   EXPECT_LT(m.vector_bytes, 2 * n * dim * sizeof(float));
   EXPECT_GT(m.total(), m.vector_bytes + m.graph.total());  // ids counted too
 }
 
-// reserve(n) makes the vector storage exact, and link lists never exceed cap + 1 slots.
+// reserve(n) makes the vector storage and the layer-0 slots exact: each list is a slot of count + (cap + 1) links.
+// Upper-layer slots depend on random levels, so they grow by doubling: at most twice what's needed.
 TEST(HnswMemory, ReserveAndListCapacitiesAreExact) {
   std::mt19937 rng(33);
   std::normal_distribution<float> normal(0.0f, 1.0f);
@@ -96,9 +100,12 @@ TEST(HnswMemory, ReserveAndListCapacitiesAreExact) {
     index.add(i, v);
   }
   EXPECT_EQ(index.memory().vector_bytes, n * dim * sizeof(float));
-  std::size_t slots = 0;
+  const auto& g = index.graph();
+  std::size_t upper = 0;
   for (vsearch::NodeId node = 0; node < n; ++node) {
-    for (int l = 0; l <= index.graph().level(node); ++l) slots += index.graph().degree_cap(l) + 1;
+    for (int l = 1; l <= g.level(node); ++l) upper += g.degree_cap(l) + 2;
   }
-  EXPECT_EQ(index.memory().graph.link_bytes, slots * sizeof(vsearch::NodeId));
+  const std::size_t level0 = n * (g.degree_cap(0) + 2);
+  EXPECT_GE(index.memory().graph.link_bytes, (level0 + upper) * sizeof(vsearch::NodeId));
+  EXPECT_LE(index.memory().graph.link_bytes, (level0 + 2 * upper) * sizeof(vsearch::NodeId));
 }

@@ -8,7 +8,7 @@ against exact brute-force search.
 > search** with heuristic neighbour selection; parameter sweeps; a graph invariant checker run after every build in
 > the tests; L2, inner product and cosine; edge cases (empty, k > n, duplicates, search between inserts).
 > CI on GCC, Clang (ASan + UBSan) and MSVC. **Gate B2 passed** (16 Dec): recall@10 0.965 at efSearch 16 on
-> SIFT-small. Next: flat memory layout, save and load.
+> SIFT-small. Flat link layout (Day 15). Next: save and load.
 
 ## Results so far
 
@@ -23,6 +23,7 @@ Hardware: AMD Ryzen 7 7435HS, single thread, Release (GCC 14, -O3). SIFT-small: 
 | Random levels, M = 16, 1,000,000 draws | layers 1–4 hold 62,350 / 3,877 / 243 / 13 nodes (expected n/16^l: 62,500 / 3,906 / 244 / 15) |
 | HNSW insertion, SIFT-small (m = 16, efConstruction = 200) | build 4.7 s; layers 10,000 / 606 / 35 / 1; layer 1 splits into two islands (317 + 289) with simple neighbour selection: the paper's Fig. 2 problem, fixed by the heuristic later |
 | **HNSW, Gate B2** (fresh clone; M = 16, efC = 200, heuristic; build 4.0 s; all invariants hold) | recall@10 **0.965 at ef 16** (18,700 QPS), 0.980 at ef 20 (15,400–16,600 QPS, 302 distances/query; brute force 811 QPS, 10,000 distances), 0.996 at ef 40. ADR 0014 |
+| **Flat link layout** (Day 15, ADR 0015; identical recall and distance counts) | 200k × 128 clustered (100 MB, beyond L3): search +1.5–37% (median ≈ +20%), build 11–13% faster; SIFT-small (fits in L3): ≈ +2%, noise. Heap blocks 20,643 → 4, 738 → 704 B/node |
 | Why that slow | one float accumulator: each add waits for the last. 4 accumulators: 3.4× faster (scratch test). SIMD comes at gate B5 |
 
 ## Plan
@@ -138,6 +139,11 @@ inner product leaves nodes unreachable even with the heuristic (58 of 1,500 rand
 rejected). Raw inner product is not a distance: on 1,500 random vectors it leaves 58 nodes unreachable, **all**
 from the shorter half by length, while long vectors become hubs. Cosine on the same data: 0. Known limit: a group
 of identical vectors at least as large as the layer-0 cap (2M) forms a closed island; dedupe on insert if needed.
+
+### A dataset bigger than the cache
+
+`python scripts/make_clustered.py` writes `data/clustered200k/` (200,000 × 128 clustered vectors, 100 queries,
+exact top-100 truth; seed 7; needs numpy). Use it to measure anything memory-bound: SIFT-small fits in a 16 MB L3.
 
 ## Benchmark
 

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <random>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -108,8 +110,8 @@ TEST(LayeredGraph, ANodeHasOneLinkListPerLayerUpToItsLevel) {
   EXPECT_THROW(g.links(n, 3), std::out_of_range);
   EXPECT_THROW(g.links(n, -1), std::out_of_range);
   EXPECT_THROW(g.links(7, 0), std::out_of_range);  // no such node
-  g.links(n, 1).push_back(5);
-  EXPECT_EQ(g.links(n, 1), (std::vector<NodeId>{5}));
+  g.add_link(n, 1, 5);
+  EXPECT_TRUE(std::ranges::equal(g.links(n, 1), std::vector<NodeId>{5}));
   EXPECT_TRUE(g.links(n, 0).empty());
 }
 
@@ -141,4 +143,48 @@ TEST(LayeredGraph, CountsNodesPerLayerAndCapsDegree) {
   EXPECT_EQ(g.degree_cap(1), 16u);
   EXPECT_THROW(g.add_node(-1), std::invalid_argument);
   EXPECT_THROW(LayeredGraph(0, 32), std::invalid_argument);
+}
+
+// Flat layout (ADR 0015): each list is a fixed slot holding at most cap + 1 links; writing past it throws instead of
+// overwriting the next node's slot.
+TEST(LayeredGraphLayout, SlotsHoldCapPlusOneAndRejectMore) {
+  LayeredGraph g(2, 3);  // caps: 2 upper, 3 layer 0 -> slots of 3 and 4 links
+  const NodeId a = g.add_node(1), b = g.add_node(0);
+  EXPECT_EQ(g.slot_capacity(0), 4u);
+  EXPECT_EQ(g.slot_capacity(1), 3u);
+  for (NodeId x : {1u, 2u, 3u, 4u}) g.add_link(a, 0, x);
+  EXPECT_THROW(g.add_link(a, 0, 5), std::length_error);
+  EXPECT_THROW(g.set_links(a, 1, {1, 2, 3, 4}), std::length_error);
+  EXPECT_TRUE(g.links(b, 0).empty());  // the neighbouring slot is untouched
+  g.set_links(a, 1, {7, 8, 9});
+  EXPECT_TRUE(std::ranges::equal(g.links(a, 1), std::vector<NodeId>{7, 8, 9}));
+  EXPECT_TRUE(std::ranges::equal(g.links(a, 0), std::vector<NodeId>{1, 2, 3, 4}));
+  g.set_links(a, 0, {});
+  EXPECT_TRUE(g.links(a, 0).empty());
+}
+
+// Growing without reserve moves the arrays many times; every list must survive the moves intact. (A view held
+// across add_node would dangle: ASan in CI catches a use-after-free if code ever does that.)
+TEST(LayeredGraphLayout, ListsSurviveGrowthWithoutReserve) {
+  LayeredGraph g(4, 8);
+  std::mt19937 rng(71);
+  std::vector<std::vector<NodeId>> expected;
+  for (NodeId n = 0; n < 5000; ++n) {
+    const int level = static_cast<int>(rng() % 4 == 0 ? rng() % 3 : 0);
+    g.add_node(level);
+    std::vector<NodeId> mine;
+    for (int l = 0; l <= level; ++l) {
+      const NodeId value = n * 10 + static_cast<NodeId>(l);
+      g.add_link(n, l, value);
+      if (l == 0) mine.push_back(value);
+    }
+    expected.push_back(mine);
+  }
+  for (NodeId n = 0; n < 5000; ++n) {
+    ASSERT_TRUE(std::ranges::equal(g.links(n, 0), expected[n])) << "node " << n;
+    for (int l = 1; l <= g.level(n); ++l) {
+      ASSERT_EQ(g.links(n, l).size(), 1u);
+      ASSERT_EQ(g.links(n, l)[0], n * 10 + static_cast<NodeId>(l));
+    }
+  }
 }

@@ -145,7 +145,7 @@ TEST(HnswInsert, SameSeedSameGraphDifferentSeedDifferentGraph) {
   bool any_difference = false;
   for (NodeId node = 0; node < pts.size(); ++node) {
     ASSERT_EQ(a.graph().level(node), b.graph().level(node));
-    for (int l = 0; l <= a.graph().level(node); ++l) ASSERT_EQ(a.graph().links(node, l), b.graph().links(node, l));
+    for (int l = 0; l <= a.graph().level(node); ++l) ASSERT_TRUE(std::ranges::equal(a.graph().links(node, l), b.graph().links(node, l)));
     if (a.graph().level(node) != c.graph().level(node)) any_difference = true;
   }
   EXPECT_TRUE(any_difference);

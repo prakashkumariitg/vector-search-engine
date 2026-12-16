@@ -1,8 +1,8 @@
 # Restart note
 
-- **Last state (16 Dec, Day 14 done): Gate B2 passed** on a fresh clone of 08f8df8: recall@10 0.965 at
-  efSearch 16 (M 16, efC 200), all invariants hold; ADR 0014 summarises the HNSW design. 106 tests.
-- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 15: memory layout (flat link
-  arrays) and the visited list.
-- **Open:** dedupe on insert (duplicate
-  islands); rule 8 tests with corrupt files (Day 16).
+- **Last state (16 Dec, Day 15 done):** flat link layout (fixed slot per list, `std::span` views, `add_link` /
+  `set_links`); 200k clustered set beyond L3 shows ≈ +20% search; SIFT-small ≈ +2%. 108 tests.
+- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 16: binary save / load, with
+  corrupt-file tests that cover rule 8 of the invariant checker.
+- **Open:** prefetching neighbour vectors; dedupe on insert (duplicate islands). For memory-bound timing, use
+  `scripts/make_clustered.py` and alternate binaries on a quiet machine.

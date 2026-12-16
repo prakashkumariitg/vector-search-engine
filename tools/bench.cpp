@@ -189,7 +189,7 @@ int main(int argc, char** argv) try {
           std::fprintf(stderr, "\n%s\n", report.summary().c_str());
           return 1;
         }
-        std::printf("\nmemory    %.2f MiB = %.0f B/node: vectors %.0f, links %.0f (%.1f links/node), list headers %.0f, "
+        std::printf("\nmemory    %.2f MiB = %.0f B/node: vectors %.0f, links %.0f (%.1f links/node), bookkeeping %.0f, "
                     "ids %.0f; %zu heap blocks for links\n",
                     static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,
                     static_cast<double>(mem.vector_bytes) / n, static_cast<double>(mem.graph.link_bytes) / n,

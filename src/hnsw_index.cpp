@@ -77,8 +77,8 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
                      visited_);
     for (const SearchResult& chosen : select(found, params_.m)) {
       const auto neighbour = static_cast<NodeId>(chosen.id);
-      graph_.links(node, layer).push_back(neighbour);
-      graph_.links(neighbour, layer).push_back(node);
+      graph_.add_link(node, layer, neighbour);
+      graph_.add_link(neighbour, layer, node);
       if (graph_.links(neighbour, layer).size() > graph_.degree_cap(layer)) shrink(neighbour, layer);
     }
     entry_points.clear();  // all results seed the next layer down
@@ -145,16 +145,13 @@ std::vector<SearchResult> HnswIndex::select(std::span<const SearchResult> candid
 }
 
 void HnswIndex::shrink(NodeId node, int layer) {
-  auto& links = graph_.links(node, layer);
   std::vector<SearchResult> candidates;
-  candidates.reserve(links.size());
-  for (const NodeId other : links) {
+  for (const NodeId other : graph_.links(node, layer)) {
     candidates.push_back({other, metric_distance(metric_, vector_of(node), vector_of(other))});
   }
-  links.clear();
-  for (const SearchResult& kept : select(candidates, graph_.degree_cap(layer))) {
-    links.push_back(static_cast<NodeId>(kept.id));
-  }
+  std::vector<NodeId> kept;
+  for (const SearchResult& r : select(candidates, graph_.degree_cap(layer))) kept.push_back(static_cast<NodeId>(r.id));
+  graph_.set_links(node, layer, kept);
 }
 
 }  // namespace vsearch

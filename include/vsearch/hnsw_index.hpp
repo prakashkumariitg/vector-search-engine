@@ -91,7 +91,7 @@ class HnswIndex {
   void insert(VectorId id, std::span<const float> vector, int level);
   // A function giving a node's links on one layer, for search_layer.
   auto layer_links(int layer) const {
-    return [this, layer](NodeId n) -> const std::vector<NodeId>& { return graph_.links(n, layer); };
+    return [this, layer](NodeId n) { return graph_.links(n, layer); };
   }
   // Greedy walk (ef = 1) from `from`, on each layer from `top` down to `stop` + 1. Returns where it ends:
   // the starting point for layer `stop`. Used by both insert (phase 1) and search.

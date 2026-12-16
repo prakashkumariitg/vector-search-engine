@@ -24,9 +24,9 @@ namespace {
 LayeredGraph lesson_graph() {
   LayeredGraph g(2, 4);
   const auto a = g.add_node(1), b = g.add_node(0), c = g.add_node(0);
-  g.links(a, 0) = {b, c};
-  g.links(b, 0) = {a};
-  g.links(c, 0) = {a};
+  g.set_links(a, 0, {b, c});
+  g.set_links(b, 0, {a});
+  g.set_links(c, 0, {a});
   return g;
 }
 
@@ -56,13 +56,13 @@ TEST(GraphCheck, EachCorruptionIsReportedOnceAndPrecisely) {
     std::string expected;
   };
   const std::vector<Case> cases{
-      {"duplicate", [](LayeredGraph& g) { g.links(1, 0) = {0, 0}; }, "node 1 layer 0: duplicate link to 0"},
-      {"self-link", [](LayeredGraph& g) { g.links(2, 0).push_back(2); }, "node 2 layer 0: links to itself"},
-      {"not on layer", [](LayeredGraph& g) { g.links(0, 1).push_back(1); },
+      {"duplicate", [](LayeredGraph& g) { g.set_links(1, 0, {0, 0}); }, "node 1 layer 0: duplicate link to 0"},
+      {"self-link", [](LayeredGraph& g) { g.add_link(2, 0, 2); }, "node 2 layer 0: links to itself"},
+      {"not on layer", [](LayeredGraph& g) { g.add_link(0, 1, 1); },
        "node 0 layer 1: link to node 1, which has level 0"},
-      {"missing node", [](LayeredGraph& g) { g.links(0, 0).push_back(7); },
+      {"missing node", [](LayeredGraph& g) { g.add_link(0, 0, 7); },
        "node 0 layer 0: link to node 7, which doesn't exist"},
-      {"over cap", [](LayeredGraph& g) { g.links(0, 0) = {1, 2, 1, 2, 1}; }, "node 0 layer 0: 5 links, cap 4"},
+      {"over cap", [](LayeredGraph& g) { g.set_links(0, 0, {1, 2, 1, 2, 1}); }, "node 0 layer 0: 5 links, cap 4"},
   };
   for (const auto& c : cases) {
     LayeredGraph g = lesson_graph();
@@ -115,10 +115,10 @@ TEST(GraphCheck, EntryPointAndLayerSizeCorruptionsAreReported) {
 TEST(GraphCheck, OverCapWithDistinctLinksIsOneViolation) {
   LayeredGraph g(2, 2);
   const auto a = g.add_node(0), b = g.add_node(0), c = g.add_node(0), d = g.add_node(0);
-  g.links(a, 0) = {b, c, d};
-  g.links(b, 0) = {a};
-  g.links(c, 0) = {a};
-  g.links(d, 0) = {a};
+  g.set_links(a, 0, {b, c, d});
+  g.set_links(b, 0, {a});
+  g.set_links(c, 0, {a});
+  g.set_links(d, 0, {a});
   const auto report = check_graph(g);
   ASSERT_EQ(report.violations.size(), 1u) << report.summary();
   EXPECT_EQ(report.violations[0], "node 0 layer 0: 3 links, cap 2");
@@ -127,12 +127,12 @@ TEST(GraphCheck, OverCapWithDistinctLinksIsOneViolation) {
 // Unreachable nodes are reported, not violations; the walk ignores corrupt links instead of following them.
 TEST(GraphCheck, UnreachableNodesAreReportedNotViolations) {
   LayeredGraph g = lesson_graph();
-  g.links(0, 0).clear();  // A no longer leads anywhere on layer 0
+  g.set_links(0, 0, {});  // A no longer leads anywhere on layer 0
   auto report = check_graph(g);
   EXPECT_TRUE(report.ok()) << report.summary();
   EXPECT_EQ(report.unreachable_per_layer, (std::vector<std::size_t>{2, 0}));
 
-  g.links(0, 0) = {9};  // a corrupt link: reported, and the walk must not read node 9
+  g.set_links(0, 0, {9});  // a corrupt link: reported, and the walk must not read node 9
   report = check_graph(g);
   EXPECT_FALSE(report.ok());
   EXPECT_EQ(report.unreachable_per_layer, (std::vector<std::size_t>{2, 0}));
@@ -150,7 +150,8 @@ TEST(GraphCheck, EmptyAndSingleNodeGraphs) {
 TEST(GraphCheck, ViolationListIsCappedButCounted) {
   LayeredGraph g(2, 50);
   const auto a = g.add_node(0);
-  g.links(a, 0) = std::vector<vsearch::NodeId>(30, a);  // 30 self-links (+ 29 duplicates) on a cap of 50
+  const std::vector<vsearch::NodeId> self_links(30, a);  // 30 self-links (+ 29 duplicates) on a cap of 50
+  g.set_links(a, 0, self_links);
   const auto report = check_graph(g);
   EXPECT_EQ(report.violations.size(), vsearch::GraphReport::kMaxViolations);
   EXPECT_EQ(report.violations_total, 59u);
