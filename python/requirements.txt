@@ -1,0 +1,8 @@
+# The Python side's packages, pinned to exact versions so the setup and its numbers can be reproduced (ADR 0018).
+# Runs in WSL2 Ubuntu 26.04, Python 3.14. Checked 16 Dec 2026: Linux wheels exist for all but hnswlib, which pip
+# compiles from source (0.8.0 is published as source only; needs g++ and python3-dev).
+numpy==2.5.5
+pybind11==3.1.0
+pytest==9.2.0
+matplotlib==3.11.2
+hnswlib==0.8.0
