@@ -2,7 +2,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <iosfwd>
 #include <span>
+#include <stdexcept>
 #include <unordered_map>
 #include <vector>
 
@@ -22,6 +25,13 @@ struct SearchStats {
 enum class Selection {
   kHeuristic,  // paper Algorithm 4: diverse links, keeps links between clusters (default, as in the paper/hnswlib)
   kSimple,     // paper Algorithm 3: the m closest (for comparison and worked examples)
+};
+
+// Thrown by HnswIndex::load when the bytes are not a valid index file: wrong magic, unknown version, a file that
+// ends early, a checksum mismatch, or a graph that breaks an invariant. Never a half-loaded index.
+class FormatError : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
 };
 
 struct HnswParams {
@@ -69,6 +79,28 @@ class HnswIndex {
   // Graph invariants (check_graph) plus the index's own: one id per node, the id map agrees, vector storage holds
   // exactly size() * dim floats. Empty violations = all hold. For tests and after loading (ADR 0012).
   GraphReport check() const;
+
+  // Binary save / load (ADR 0016). Format version 1, every number little-endian, fixed width:
+  //   offset 0   magic   89 56 53 48 0D 0A 1A 0A  ("\x89VSH\r\n\x1a\n": breaks visibly under text-mode or 7-bit copies)
+  //          8   u32 version (1)     12 u32 metric      16 u64 dim         24 u64 m
+  //         32   u64 max_degree      40 u64 max_degree0 48 u64 ef_construction        56 u64 seed
+  //         64   u32 selection       68 u32 keep_pruned 72 u64 level draws 80 u64 count n
+  //         88   u32 entry point (FFFFFFFF if empty)    92 i32 max level (-1 if empty)
+  //         96   n x (u64 id, u32 level)
+  //              per node, per layer 0..level: u32 link count, then that many u32 node numbers
+  //              n x dim x float32 (IEEE bits), the stored vectors (normalised already for cosine)
+  //     end - 8  u64 FNV-1a checksum of every byte before it
+  // save(path) writes path + ".tmp" and renames it over path, so a crash mid-save leaves the old file intact.
+  // Throws std::runtime_error if the file can't be written.
+  void save(const std::filesystem::path& path) const;
+  void save(std::ostream& out) const;
+  // Reads a file written by save. Checks every field, the sizes against the file length before allocating, the
+  // checksum, and then all 8 invariant rules (check()). Throws FormatError on any problem, std::runtime_error if
+  // the file can't be opened. The loaded index answers every query exactly as the saved one did, and further adds
+  // continue the same random level stream.
+  static HnswIndex load(const std::filesystem::path& path);
+  static HnswIndex load(std::istream& in);
+  static constexpr std::uint32_t kFormatVersion = 1;
 
   // Bytes held, by part. The id map is an estimate (one hash node per id plus the bucket array).
   struct Memory {

@@ -1,6 +1,7 @@
 #include "vsearch/graph_check.hpp"
 
-#include <unordered_set>
+#include <algorithm>
+#include <vector>
 
 namespace vsearch {
 
@@ -42,6 +43,9 @@ GraphReport check_graph(const LayeredGraph& g) {
   }
 
   std::vector<std::size_t> counted;  // rule 7: recount layer sizes
+  // Rule 3 sorts a copy of each list so duplicates sit side by side. One buffer reused for every list: a hash set
+  // per list was half the cost of loading a 200k index (one heap allocation per list, ~213,000 lists). ADR 0016.
+  std::vector<NodeId> sorted;
   for (NodeId node = 0; node < n; ++node) {
     const int level = g.level(node);
     if (counted.size() < static_cast<std::size_t>(level) + 1) counted.resize(static_cast<std::size_t>(level) + 1, 0);
@@ -51,7 +55,6 @@ GraphReport check_graph(const LayeredGraph& g) {
       if (links.size() > g.degree_cap(layer)) {  // rule 1
         r.add(at(node, layer) + std::to_string(links.size()) + " links, cap " + std::to_string(g.degree_cap(layer)));
       }
-      std::unordered_set<NodeId> seen;
       for (const NodeId other : links) {
         if (other == node) {  // rule 2
           r.add(at(node, layer) + "links to itself");
@@ -61,7 +64,11 @@ GraphReport check_graph(const LayeredGraph& g) {
           r.add(at(node, layer) + "link to node " + std::to_string(other) + ", which has level " +
                 std::to_string(g.level(other)));
         }
-        if (!seen.insert(other).second) r.add(at(node, layer) + "duplicate link to " + std::to_string(other));  // 3
+      }
+      sorted.assign(links.begin(), links.end());  // rule 3
+      std::sort(sorted.begin(), sorted.end());
+      for (std::size_t i = 1; i < sorted.size(); ++i) {
+        if (sorted[i] == sorted[i - 1]) r.add(at(node, layer) + "duplicate link to " + std::to_string(sorted[i]));
       }
     }
   }

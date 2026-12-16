@@ -8,7 +8,8 @@ against exact brute-force search.
 > search** with heuristic neighbour selection; parameter sweeps; a graph invariant checker run after every build in
 > the tests; L2, inner product and cosine; edge cases (empty, k > n, duplicates, search between inserts).
 > CI on GCC, Clang (ASan + UBSan) and MSVC. **Gate B2 passed** (16 Dec): recall@10 0.965 at efSearch 16 on
-> SIFT-small. Flat link layout (Day 15). Next: save and load.
+> SIFT-small. Flat link layout (Day 15). **Save and load** (Day 16): a versioned, checksummed binary format; every
+> load is checked field by field and by all 8 invariant rules. Next: the results write-up and the MVP gate.
 
 ## Results so far
 
@@ -24,6 +25,7 @@ Hardware: AMD Ryzen 7 7435HS, single thread, Release (GCC 14, -O3). SIFT-small: 
 | HNSW insertion, SIFT-small (m = 16, efConstruction = 200) | build 4.7 s; layers 10,000 / 606 / 35 / 1; layer 1 splits into two islands (317 + 289) with simple neighbour selection: the paper's Fig. 2 problem, fixed by the heuristic later |
 | **HNSW, Gate B2** (fresh clone; M = 16, efC = 200, heuristic; build 4.0 s; all invariants hold) | recall@10 **0.965 at ef 16** (18,700 QPS), 0.980 at ef 20 (15,400–16,600 QPS, 302 distances/query; brute force 811 QPS, 10,000 distances), 0.996 at ef 40. ADR 0014 |
 | **Flat link layout** (Day 15, ADR 0015; identical recall and distance counts) | 200k × 128 clustered (100 MB, beyond L3): search +1.5–37% (median ≈ +20%), build 11–13% faster; SIFT-small (fits in L3): ≈ +2%, noise. Heap blocks 20,643 → 4, 738 → 704 B/node |
+| **Save / load** (Day 16, ADR 0016; identical answers and distance counts after loading) | SIFT-small: 5.7 MiB file, save 0.02 s, **load 0.034 s vs build 3.2 s**. 200k: 113.5 MiB, save 0.41 s, **load 0.45 s vs build 138 s** (read 0.05, checksum 0.19, invariant check 0.10). The checker's per-list hash set was half of the first 0.70 s load; a sorted copy fixed it |
 | Why that slow | one float accumulator: each add waits for the last. 4 accumulators: 3.4× faster (scratch test). SIMD comes at gate B5 |
 
 ## Plan
@@ -145,6 +147,19 @@ of identical vectors at least as large as the layer-0 cap (2M) forms a closed is
 `python scripts/make_clustered.py` writes `data/clustered200k/` (200,000 × 128 clustered vectors, 100 queries,
 exact top-100 truth; seed 7; needs numpy). Use it to measure anything memory-bound: SIFT-small fits in a 16 MB L3.
 
+### Save and load (Day 16, ADR 0016)
+
+```cpp
+index.save("sift.idx");                          // writes sift.idx.tmp, then renames it: never a half-written file
+auto loaded = vsearch::HnswIndex::load("sift.idx");  // throws vsearch::FormatError on any problem
+```
+
+Format version 1: magic `89 56 53 48 0D 0A 1A 0A`, little-endian fixed-width fields (the layout is in
+`hnsw_index.hpp`), FNV-1a checksum at the end. Load rejects wrong magic, unknown versions, truncation at any byte,
+any single damaged byte, trailing bytes, counts too large for the file (checked before allocating), bad header
+values, over-full lists, non-finite or unnormalised (cosine) vectors, and any graph that fails `check()`. A loaded
+index continues the same random level stream, so load + add builds the same graph as never saving.
+
 ## Benchmark
 
 ```sh
@@ -152,6 +167,8 @@ exact top-100 truth; seed 7; needs numpy). Use it to measure anything memory-bou
 ./build/vsearch_bench --k 100 --repeats 7 --save-truth our_truth.ivecs
 ./build/vsearch_bench --index hnsw --m 8,16,32 --efc 200 --selection simple   # compare with the default heuristic
 ./build/vsearch_bench --index nsw --m 16 --efc 200 --ef 10,20,40,80,160
+./build/vsearch_bench --index hnsw --save-index sift.idx    # build once and save ...
+./build/vsearch_bench --index hnsw --load-index sift.idx    # ... then load instead of building
 ```
 
 ## Build and test

@@ -19,7 +19,18 @@ class LevelGenerator {
     ml_ = 1.0 / std::log(static_cast<double>(m));
   }
 
-  int next() { return static_cast<int>(-std::log(unit_from_bits(engine_())) * ml_); }
+  int next() {
+    ++draws_;
+    return static_cast<int>(-std::log(unit_from_bits(engine_())) * ml_);
+  }
+
+  // How many levels have been drawn, and a way to skip that many: a loaded index records draws() in its file and
+  // calls skip(draws) on load, so the next add continues the same random stream as if it had never been saved.
+  std::uint64_t draws() const { return draws_; }
+  void skip(std::uint64_t n) {
+    engine_.discard(n);
+    draws_ += n;
+  }
 
   // Maps 64 random bits to U in (0, 1]: the top 53 bits (a double's precision) give [0, 1), and 1 - that
   // gives (0, 1], so ln(U) is never ln(0). Smallest U = 2^-53, so the level is at most 36.7 * mL (13 for M = 16).
@@ -34,6 +45,7 @@ class LevelGenerator {
  private:
   double ml_;
   std::mt19937_64 engine_;
+  std::uint64_t draws_ = 0;
 };
 
 }  // namespace vsearch

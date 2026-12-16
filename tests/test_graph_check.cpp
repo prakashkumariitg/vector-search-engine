@@ -57,6 +57,9 @@ TEST(GraphCheck, EachCorruptionIsReportedOnceAndPrecisely) {
   };
   const std::vector<Case> cases{
       {"duplicate", [](LayeredGraph& g) { g.set_links(1, 0, {0, 0}); }, "node 1 layer 0: duplicate link to 0"},
+      // Not side by side: the check sorts a copy first, so this must be found too (a planted bug that dropped the
+      // sort survived every test until this case was added, Day 16).
+      {"duplicate apart", [](LayeredGraph& g) { g.set_links(1, 0, {0, 2, 0}); }, "node 1 layer 0: duplicate link to 0"},
       {"self-link", [](LayeredGraph& g) { g.add_link(2, 0, 2); }, "node 2 layer 0: links to itself"},
       {"not on layer", [](LayeredGraph& g) { g.add_link(0, 1, 1); },
        "node 0 layer 1: link to node 1, which has level 0"},

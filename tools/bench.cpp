@@ -2,13 +2,15 @@
 //
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
 //                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
-//                 [--selection heuristic|simple] [--keep-pruned]
+//                 [--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
 // then N timed passes over all queries; reports the median pass. For nsw/hnsw, one row per efSearch value;
 // hnsw also reports distance computations per query (exact, unlike time), memory, and, for each (M, efC)
 // pair in the sweep, the fastest efSearch reaching recall@k >= 0.95.
+// --save-index writes the built HNSW index to FILE (timed); --load-index reads one instead of building (timed,
+// and its M / efConstruction come from the file). Both take a single (M, efC) pair.
 
 #include <algorithm>
 #include <chrono>
@@ -16,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <span>
 #include <string>
 #include <vector>
@@ -41,6 +44,8 @@ struct Options {
   std::vector<std::size_t> efs{10, 20, 40, 80, 160};
   std::string selection = "heuristic";
   bool keep_pruned = false;
+  std::string save_index;
+  std::string load_index;
 };
 
 std::vector<std::size_t> parse_list(const std::string& text) {
@@ -58,7 +63,7 @@ std::vector<std::size_t> parse_list(const std::string& text) {
 [[noreturn]] void usage(const char* why) {
   std::fprintf(stderr, "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
                        "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
-                       "[--selection heuristic|simple] [--keep-pruned]\n", why);
+                       "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]\n", why);
   std::exit(2);
 }
 
@@ -80,12 +85,19 @@ Options parse(int argc, char** argv) {
     else if (a == "--ef") o.efs = parse_list(value());
     else if (a == "--selection") o.selection = value();
     else if (a == "--keep-pruned") o.keep_pruned = true;
+    else if (a == "--save-index") o.save_index = value();
+    else if (a == "--load-index") o.load_index = value();
     else usage(("unknown argument " + a).c_str());
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
   if (o.selection != "heuristic" && o.selection != "simple") usage("--selection must be heuristic or simple");
   if (o.index == "nsw" && (o.ms.size() != 1 || o.efcs.size() != 1)) usage("nsw takes one --m and one --efc");
   if (o.index != "brute" && o.index != "nsw" && o.index != "hnsw") usage("--index must be brute, nsw or hnsw");
+  if (!o.save_index.empty() || !o.load_index.empty()) {
+    if (o.index != "hnsw") usage("--save-index and --load-index need --index hnsw");
+    if (!o.save_index.empty() && !o.load_index.empty()) usage("give --save-index or --load-index, not both");
+    if (o.ms.size() != 1 || o.efcs.size() != 1) usage("--save-index / --load-index take one --m and one --efc");
+  }
   return o;
 }
 
@@ -163,21 +175,39 @@ int main(int argc, char** argv) try {
     for (const std::size_t m : opt.ms) {
       for (const std::size_t efc : opt.efcs) {
         auto start = Clock::now();
-        vsearch::HnswIndex index(base.dim, vsearch::Metric::kL2,
-                                 vsearch::HnswParams{.m = m, .ef_construction = efc,
-                                                     .selection = opt.selection == "simple" ? vsearch::Selection::kSimple
-                                                                                            : vsearch::Selection::kHeuristic,
-                                                     .keep_pruned = opt.keep_pruned});
-        index.reserve(base.rows);
-        for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
+        const bool loading = !opt.load_index.empty();
+        vsearch::HnswIndex index = [&] {
+          if (loading) return vsearch::HnswIndex::load(opt.load_index);  // checked: all 8 rules, before returning
+          vsearch::HnswIndex built(base.dim, vsearch::Metric::kL2,
+                                   vsearch::HnswParams{.m = m, .ef_construction = efc,
+                                                       .selection = opt.selection == "simple" ? vsearch::Selection::kSimple
+                                                                                              : vsearch::Selection::kHeuristic,
+                                                       .keep_pruned = opt.keep_pruned});
+          built.reserve(base.rows);
+          for (std::size_t i = 0; i < base.rows; ++i) built.add(i, base.row(i));
+          return built;
+        }();
         const double build_s = seconds_since(start);
+        if (loading) {
+          if (index.size() != base.rows || index.dim() != base.dim) usage("the loaded index doesn't match the dataset");
+          std::printf("\nloaded    %s (%.1f MiB) in %.3f s\n", opt.load_index.c_str(),
+                      static_cast<double>(std::filesystem::file_size(opt.load_index)) / (1 << 20), build_s);
+        }
+        if (!opt.save_index.empty()) {
+          const auto save_start = Clock::now();
+          index.save(opt.save_index);
+          std::printf("\nsaved     %s (%.1f MiB) in %.3f s\n", opt.save_index.c_str(),
+                      static_cast<double>(std::filesystem::file_size(opt.save_index)) / (1 << 20),
+                      seconds_since(save_start));
+        }
         const auto& g = index.graph();
         const auto mem = index.memory();
         const double n = static_cast<double>(base.rows);
-        std::printf("\nindex     HNSW (%s%s), m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, build %.3f s, layers",
-                    opt.selection.c_str(), opt.keep_pruned ? ", keep pruned" : "", m,
-                    index.params().max_degree, index.params().max_degree0, efc,
-                    static_cast<unsigned long long>(index.params().seed), build_s);
+        const auto& prm = index.params();
+        std::printf("\nindex     HNSW (%s%s), m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, %s %.3f s, layers",
+                    prm.selection == vsearch::Selection::kSimple ? "simple" : "heuristic",
+                    prm.keep_pruned ? ", keep pruned" : "", prm.m, prm.max_degree, prm.max_degree0,
+                    prm.ef_construction, static_cast<unsigned long long>(prm.seed), loading ? "load" : "build", build_s);
         for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
         // Every number below comes from a graph that passed the invariant checker (ADR 0012); a broken graph stops here.
         const auto report = index.check();
@@ -197,7 +227,7 @@ int main(int argc, char** argv) try {
                     static_cast<double>(mem.id_bytes) / n, mem.graph.allocations);
         std::printf("search    k=%zu, %d timed passes per row, median pass\n", opt.k, opt.repeats);
         std::printf("%8s %10s %10s %12s %14s\n", "efSearch", "recall@k", "QPS", "us/query", "dist/query");
-        Best best{m, efc, build_s, static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,
+        Best best{prm.m, prm.ef_construction, build_s, static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,
                   0, 0, 0, 0};
         for (const std::size_t ef : opt.efs) {
           const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); });
@@ -210,7 +240,7 @@ int main(int argc, char** argv) try {
           const double recall = vsearch::mean_recall_at_k(t.results, truth, opt.k);
           const double qps = nq / t.median, dist = static_cast<double>(work) / nq;
           std::printf("%8zu %10.4f %10.0f %12.1f %14.1f\n", ef, recall, qps, 1e6 * t.median / nq, dist);
-          if (recall >= 0.95 && qps > best.qps) best = {m, efc, build_s, best.mib, best.bytes_per_node, ef, recall, qps, dist};
+          if (recall >= 0.95 && qps > best.qps) best = {prm.m, prm.ef_construction, build_s, best.mib, best.bytes_per_node, ef, recall, qps, dist};
         }
         summary.push_back(best);
         if (&m == &opt.ms.back() && &efc == &opt.efcs.back()) {
