@@ -17,8 +17,9 @@ during development. ADR 0017 explains the reporting rules.
 
 - `python scripts/run_results.py`: each configuration runs as **3 separate processes**, interleaved (A B C D,
   A B C D, A B C D), each **pinned to logical CPU 2**. CPU load is sampled before every start.
-- Inside a run, `vsearch_bench` does one warm-up pass over all queries, then 5 timed passes (brute force on 200k:
-  3), and reports the median pass. The timer covers only the searches (no loading, no recall computation).
+- Inside a run, `vsearch_bench` does one warm-up pass over all queries, then **101 timed passes for HNSW rows**
+  (~1 s per row; Day 18 showed 10 ms passes are too short to time), 5 for SIFT-small brute force and 3 for 200k
+  brute force (0.1–3 s each), and reports the median pass. The timer covers only the searches.
 - Reported: the median of the 3 runs' QPS, with the min–max range. Recall@10 and distances per query were
   identical in every run of every configuration (the build is deterministic: seed 42).
 - Ground truth: SIFT-small's official file (our brute force reproduces it: ADR 0002); for the 200k set, computed
@@ -26,46 +27,62 @@ during development. ADR 0017 explains the reporting rules.
 - Datasets: SIFT-small (10,000 × 128 base, 100 queries). Clustered 200k: 200,000 × 128, 1,000 Gaussian clusters
   (spread 0.3), 100 queries, seed 7: 100 MB of vectors, 6× the L3 cache.
 
-## Current results (16 Dec 2026, commit after `4055746`)
+## Current results (16 Dec 2026, Gate B-MVP, Day 18)
+
+Two interleaved runs, each with brute force and HNSW together so the speed-ups come from the same runs. HNSW rows
+use 101 timed passes (Day 18: 10 ms passes were too short). The 200k rows come from a full four-configuration run
+whose 200k starts were all quiet (4–22%); that run's SIFT-small starts hit another session's load (up to 50%), so
+SIFT-small was re-run on its own.
+
+### SIFT-small (brute force and HNSW interleaved)
 
 Date: 2026-12-16. Machine: AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD, Windows 11. Bench: GCC 14.2.0; NDEBUG, optimised; 64-bit; 1 logical CPU usable (pinned); searches run on 1 thread.
-3 separate runs per configuration, interleaved, each pinned to logical CPU 2; CPU load before runs: 1–16%.
+3 separate runs per configuration, interleaved, each pinned to logical CPU 2; CPU load before runs: 6–28%.
 
 #### SIFT-small, brute force
 
 | efSearch | recall@10 | QPS, median (min–max) | µs/query | distances/query |
 |---|---|---|---|---|
-| exact | 1.000 | 709 (706–715; range 1%) | 1,410.4 | 10,000 |
+| exact | 1.000 | 848 (847–859; range 1%) | 1,179.2 | 10,000 |
 
 #### SIFT-small, HNSW M 16, efC 200
 
-Build: 3.7 s (3.7–3.7). Memory: 6.71 MiB (704 B/node). Check: all 8 rules hold; unreachable from the entry point, per layer: L0 0 L1 0 L2 0 L3 0.
+Build: 3.1 s (3.1–3.2). Memory: 6.71 MiB (704 B/node). Check: all 8 rules hold; unreachable from the entry point, per layer: L0 0 L1 0 L2 0 L3 0.
 
 | efSearch | recall@10 | QPS, median (min–max) | µs/query | distances/query |
 |---|---|---|---|---|
-| 10 | 0.937 | 22,439 (22,331–22,530; range 1%) | 44.6 | 204 |
-| 16 | 0.965 | 17,015 (16,089–17,043; range 6%) | 58.8 | 262 |
-| 20 | 0.980 | 14,738 (14,549–14,777; range 2%) | 67.9 | 302 |
-| 40 | 0.996 | 8,953 (8,570–8,955; range 4%) | 111.7 | 482 |
-| 80 | 0.998 | 5,397 (5,289–5,415; range 2%) | 185.3 | 770 |
-| 160 | 1.000 | 3,228 (3,194–3,270; range 2%) | 309.8 | 1,196 |
+| 10 | 0.937 | 26,550 (25,844–26,656; range 3%) | 37.7 | 204 |
+| 16 | 0.965 | 19,762 (19,614–19,770; range 1%) | 50.6 | 262 |
+| 20 | 0.980 | 16,399 (16,385–17,344; range 6%) | 61.0 | 302 |
+| 40 | 0.996 | 10,214 (9,889–10,564; range 7%) | 97.9 | 482 |
+| 80 | 0.998 | 6,028 (6,018–6,323; range 5%) | 165.9 | 770 |
+| 160 | 1.000 | 3,623 (3,608–3,804; range 5%) | 276.0 | 1,196 |
+
+### 200k clustered (from the full run)
 
 #### 200k clustered, brute force
 
 | efSearch | recall@10 | QPS, median (min–max) | µs/query | distances/query |
 |---|---|---|---|---|
-| exact | 1.000 | 34 (34–34; range 0%) | 29,411.8 | 200,000 |
+| exact | 1.000 | 42 (34–42; range 19%) | 23,809.5 | 200,000 |
 
 #### 200k clustered, HNSW M 16, efC 200
 
-Build: 150.3 s (128.2–150.4). Memory: 133.89 MiB (702 B/node). Check: all 8 rules hold; unreachable from the entry point, per layer: L0 34 L1 13 L2 2 L3 0 L4 0.
+Build: 152.0 s (133.1–156.1). Memory: 133.89 MiB (702 B/node). Check: all 8 rules hold; unreachable from the entry point, per layer: L0 34 L1 13 L2 2 L3 0 L4 0.
 
 | efSearch | recall@10 | QPS, median (min–max) | µs/query | distances/query |
 |---|---|---|---|---|
-| 10 | 0.851 | 11,011 (10,620–12,952; range 21%) | 90.8 | 285 |
-| 20 | 0.960 | 8,162 (7,852–9,856; range 25%) | 122.5 | 351 |
-| 40 | 0.987 | 6,306 (6,172–7,625; range 23%) | 158.6 | 423 |
-| 100 | 1.000 | 4,348 (4,285–5,133; range 20%) | 230.0 | 548 |
+| 10 | 0.851 | 12,348 (9,770–12,506; range 22%) | 81.0 | 285 |
+| 20 | 0.960 | 9,442 (7,236–9,458; range 24%) | 105.9 | 351 |
+| 40 | 0.987 | 7,228 (5,481–7,255; range 25%) | 138.4 | 423 |
+| 100 | 1.000 | 4,877 (3,995–4,937; range 19%) | 205.0 | 548 |
+
+### Drift between sessions
+
+Pinned and quiet, SIFT-small HNSW at ef 20 measured 14,738 (Day 17), 14,311, 17,672 and 16,399 QPS on the same day;
+brute force 709, 851, 844, 848. The two workloads drift by different amounts (brute force streams memory and is
+compute-bound; HNSW is latency-bound), so a ratio built from two different sessions is wrong (16.8× from mixing
+sessions, against 19–21× within each interleaved run). Distance counts are identical in every run of every session.
 
 ## How the method was arrived at
 
@@ -90,6 +107,9 @@ The same SIFT-small configurations measured three ways on the same day:
   cause, not a proven one. Reported as the range rather than dropped.
 
 ## Development measurements (as recorded on the day)
+
+**Correction (Day 18):** the flat layout's "median ≈ +20%" on 200k below was overstated (unpinned, 10 ms passes);
+re-measured pinned with 101 passes it is ≈ +7–8% (9 of 9 row-pairs faster), builds ≈ 10% faster. ADR 0015.
 
 Kept because they explain the design. **They don't describe the current code** (some predate the heuristic, the
 flat layout or the visited table; some were taken under load, as their notes say); the tables above do.

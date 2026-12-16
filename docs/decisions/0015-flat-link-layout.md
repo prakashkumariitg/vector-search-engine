@@ -29,7 +29,8 @@ datasets, so every time difference is layout. Old and new benchmark binaries run
 (CPU ≤ 19%), M = 16, efC = 200.
 
 - **200,000 × 128 clustered vectors** (100 MB, 6× the 16 MB L3; `scripts/make_clustered.py`, exact truth): faster
-  in 8 of 8 pairs, **+1.5% to +37%, median ≈ +20%** (efSearch 10–100); builds 11–13% faster (158–162 s →
+  in 8 of 8 pairs, **+1.5% to +37%, median ≈ +20%** (efSearch 10–100; **corrected on Day 18 to ≈ +7–8%**, see
+  below); builds 11–13% faster (158–162 s →
   138–145 s).
 - **SIFT-small** (5 MB, fits in L3): median ≈ +2%, within noise (−6% to +14%). In L3 a pointer chase costs ~12 ns,
   not ~90 ns, so there's little to save.
@@ -42,6 +43,22 @@ Two earlier runs overlapped other processes on the machine. They gave "+15–28%
 on the big set than on SIFT-small", both wrong. Load spikes slowed whichever binary happened to run during them.
 Rule since: sample load before every run, alternate binaries, and re-run anything measured under load before
 concluding.
+
+## Re-measured at Gate B-MVP (Day 18): the gain is real but smaller
+
+The Day 15 runs had two flaws found later: the thread was not pinned (Day 17: unpinned runs vary ~20% on this
+laptop) and each timed pass on the 200k set lasted only ~10 ms (100 queries at ~10,000 QPS). Re-measured with the
+same two commits (`a209e6e` before, `2f790ff` after), every run pinned to one CPU, alternating:
+
+- **5 passes of ~10 ms (as on Day 15), pinned:** the layout looked *slower* (−17% to 0%). Noise: the sign itself
+  wasn't reliable.
+- **101 passes (~1 s per row), pinned:** faster in **9 of 9** row-pairs: ef 10 +14 / +1 / +8%, ef 40 +6 / +2 / +9%,
+  ef 100 +5 / +8 / +14%. **Median ≈ +7–8%** (not ≈ +20%). Builds 5–21% faster (median ≈ 10%). Recall and distance
+  counts identical throughout.
+
+The corrected figure replaces ≈ +20% wherever it was quoted. The decision stands (4 heap blocks instead of 20,643,
+704 instead of 738 B/node, and a measured if modest speed gain beyond cache); the lesson about short timed
+intervals went into `scripts/run_results.py` (101 passes for HNSW rows) and ADR 0017.
 
 ## Consequences
 

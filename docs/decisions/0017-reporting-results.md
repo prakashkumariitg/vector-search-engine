@@ -57,6 +57,13 @@ The same SIFT-small configurations, three ways on one day:
 Headline: at recall@10 0.980 on SIFT-small, 14,738 QPS, 21× brute force (302 vs 10,000 distances); at 0.987 on
 200k, 6,306 QPS, 185× brute force (423 vs 200,000 distances).
 
+## Amended at Gate B-MVP (Day 18): timed passes must be long enough
+
+A pass over 100 queries at ~10,000 QPS lasts ~10 ms, too short to time reliably on this laptop. With 5 such passes,
+a pinned A/B of the flat layout even showed the wrong sign; with 101 passes (~1 s per row) it was faster in 9 of
+9 row-pairs. `run_results.py` now uses 101 passes for every HNSW row (brute force passes already last 0.1–3 s), and
+the README's HNSW numbers were re-run with it. Rule: work out how long one timed interval lasts before trusting it.
+
 ## Consequences
 
 - One command reproduces the README: `python scripts/run_results.py` (~10 minutes, or about 1 with `--skip-200k`).

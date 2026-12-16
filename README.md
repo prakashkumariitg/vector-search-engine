@@ -3,7 +3,7 @@
 An approximate nearest-neighbour search library in C++20, written from scratch around an HNSW graph index (Malkov
 & Yashunin, 2016) and checked against exact brute-force search at every step.
 
-> **Status (v0, Day 17 of the plan):** HNSW insert and search with the paper's neighbour-selection heuristic; L2,
+> **Status (v0; Gate B-MVP passed, Day 18 of the plan):** HNSW insert and search with the paper's neighbour-selection heuristic; L2,
 > inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that rejects corrupt
 > files; a graph invariant checker run after every build and every load. 127 tests; CI on GCC, Clang (ASan +
 > UBSan) and MSVC. Next: SIFT-1M, SIMD distances and a comparison with hnswlib (see Known limits).
@@ -25,35 +25,40 @@ Bigger efSearch: higher recall, more distance computations.
 ## Results
 
 Single thread, recall@10, k = 10. QPS: median of 3 separate runs, with the min–max range. "×" is the speed-up over
-our brute force on the same machine and data, **at that recall**.
+our brute force, measured **in the same interleaved runs**, on the same data, **at that recall**.
 
 | Dataset | Index | efSearch | recall@10 | QPS (range) | µs/query | distances/query | × brute force |
 |---|---|---|---|---|---|---|---|
-| SIFT-small, 10,000 × 128 | brute force | – | 1.000 | 709 (706–715) | 1,410 | 10,000 | 1 |
-| | HNSW | 10 | 0.937 | 22,439 (22,331–22,530) | 45 | 204 | 32 |
-| | HNSW | 16 | 0.965 | 17,015 (16,089–17,043) | 59 | 262 | 24 |
-| | HNSW | 20 | **0.980** | **14,738** (14,549–14,777) | 68 | 302 | **21** |
-| | HNSW | 40 | 0.996 | 8,953 (8,570–8,955) | 112 | 482 | 13 |
-| | HNSW | 160 | 1.000 | 3,228 (3,194–3,270) | 310 | 1,196 | 4.6 |
-| Clustered, 200,000 × 128 | brute force | – | 1.000 | 34 (34–34) | 29,400 | 200,000 | 1 |
-| | HNSW | 10 | 0.851 | 11,011 (10,620–12,952) | 91 | 285 | 324 |
-| | HNSW | 20 | 0.960 | 8,162 (7,852–9,856) | 123 | 351 | 240 |
-| | HNSW | 40 | **0.987** | **6,306** (6,172–7,625) | 159 | 423 | **185** |
-| | HNSW | 100 | 1.000 | 4,348 (4,285–5,133) | 230 | 548 | 128 |
+| SIFT-small, 10,000 × 128 | brute force | – | 1.000 | 848 (847–859) | 1,179 | 10,000 | 1 |
+| | HNSW | 10 | 0.937 | 26,550 (25,844–26,656) | 38 | 204 | 31 |
+| | HNSW | 16 | 0.965 | 19,762 (19,614–19,770) | 51 | 262 | 23 |
+| | HNSW | 20 | **0.980** | **16,399** (16,385–17,344) | 61 | 302 | **19** |
+| | HNSW | 40 | 0.996 | 10,214 (9,889–10,564) | 98 | 482 | 12 |
+| | HNSW | 160 | 1.000 | 3,623 (3,608–3,804) | 276 | 1,196 | 4.3 |
+| Clustered, 200,000 × 128 | brute force | – | 1.000 | 42 (34–42) | 23,800 | 200,000 | 1 |
+| | HNSW | 10 | 0.851 | 12,348 (9,770–12,506) | 81 | 285 | 294 |
+| | HNSW | 20 | 0.960 | 9,442 (7,236–9,458) | 106 | 351 | 225 |
+| | HNSW | 40 | **0.987** | **7,228** (5,481–7,255) | 138 | 423 | **172** |
+| | HNSW | 100 | 1.000 | 4,877 (3,995–4,937) | 205 | 548 | 116 |
 
 HNSW: M = 16, efConstruction = 200, heuristic neighbour selection, seed 42. Build (single thread): SIFT-small
-3.7 s, 6.7 MiB (704 B/node); 200k 150 s (128–150), 134 MiB (702 B/node). Every graph passed all 8 invariant rules
+3.1 s, 6.7 MiB (704 B/node); 200k 152 s (133–156), 134 MiB (702 B/node). Every graph passed all 8 invariant rules
 before it was timed. The speed-up grows with n: HNSW's work grows roughly with log n, brute force's with n.
 
-**How these were measured:** AMD Ryzen 7 7435HS (8 cores, 16 MB L3), 24 GB RAM, Windows 11, GCC 14.2 (MinGW-w64)
-`-O3 -DNDEBUG`, no `-march` flags, no SIMD. One search thread. Each number is the median of 3 separate process
-runs, interleaved across configurations and each **pinned to one logical CPU**, each run reporting the median of 5 timed passes over all queries after
-one warm-up pass (brute force on 200k: 3 passes). The timer covers searches only. Recall@10 against exact ground
-truth (SIFT's official file; ours for the 200k set, computed in float64). CPU load sampled before every run (1–16%).
-Ranges are min–max across the 3 runs: 1–6% on SIFT-small; 20–25% on the 200k set, where one run was ~20% faster
-at everything, build included (unexplained; the other two agree within 4%). Distances per query are exact and identical in every run. Full tables,
-method and the day-by-day measurements: [docs/results.md](docs/results.md); reproduce with
-`python scripts/run_results.py` (ADR 0017).
+**Absolute QPS on this laptop drifts by about ±20% between sessions, even pinned** (SIFT-small at ef 20 measured
+14,311 to 17,672 QPS on one day). Speed-ups hold within one interleaved run (19–21× at ef 20 in four runs) and
+distance counts never vary; compare those, not raw QPS.
+
+**How these were measured:** AMD Ryzen 7 7435HS (8 cores, 16 MB L3), 24 GB RAM, Windows 11 (Balanced power plan,
+mains power), GCC 14.2 (MinGW-w64) `-O3 -DNDEBUG`, no `-march` flags, no SIMD. One search thread, **pinned to one
+logical CPU**. 3 separate process runs per configuration, interleaved across configurations, by
+`python scripts/run_results.py`. Each run: one warm-up pass, then the median of **101 timed passes** for HNSW (~1 s
+per row; 10 ms passes proved too short to time) and of 5 (SIFT-small) or 3 (200k) for brute force. The timer
+covers searches only. Recall@10 against exact ground truth (SIFT's official file; ours for the 200k set, computed
+in float64). CPU load at run starts: 6–28% for the SIFT-small rows, 4–22% for the 200k rows. Ranges are min–max
+across the 3 runs; on 200k one run in three is consistently ~18–20% faster or slower at everything, its build
+included (a whole-process effect, unexplained, reported rather than dropped). Full tables, method and the
+day-by-day measurements: [docs/results.md](docs/results.md); ADR 0017.
 
 ## Known limits
 
@@ -62,8 +67,8 @@ method and the day-by-day measurements: [docs/results.md](docs/results.md); repr
 - **No SIMD:** distances use a scalar loop with one accumulator, so brute force is ~3× slower than it could be and
   the HNSW-vs-brute-force ratio is flattered. AVX2 with a scalar fallback is planned (gate B5).
 - **No comparison with hnswlib yet,** so "fast" here means fast relative to brute force on the same machine.
-- **One laptop:** absolute speed depends on which core runs the thread (unpinned runs varied ~20%; pinned 1–6% on
-  SIFT-small, up to 25% on 200k). Speed-up ratios and distance counts are the robust, machine-independent numbers.
+- **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
+  drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
 - **Single-threaded insertion; no deletes.** Search is safe from several threads at once (per-thread scratch).
 - **Inner product** leaves short vectors poorly linked (measured: 58 of 1,500 unreachable); prefer cosine.
   **Duplicates:** ≥ 2M identical vectors form a closed island (dedupe on insert).
@@ -137,3 +142,4 @@ design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), 
 | `scripts/` | Dataset download and generation, the results runner |
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md` | Full results, method and day-by-day measurements |
+| `docs/retrospective-b-mvp.md` | Gate B-MVP evidence and the retrospective |

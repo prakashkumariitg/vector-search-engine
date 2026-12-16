@@ -24,13 +24,16 @@ import sys
 SIFT = "data/siftsmall/siftsmall"
 C200K = "data/clustered200k/clustered200k"
 
+# Timed passes: a pass over 100 queries at 10,000 QPS lasts only 10 ms, too short to time reliably (OS ticks,
+# interrupts, boost changes): with 5 such passes a pinned A/B even reversed sign. HNSW rows use 101 passes (about
+# 1 s per row); brute force passes already last 0.1-3 s. Day 18, ADR 0017.
 CONFIGS = [  # name, title, bench arguments
     ("sift_brute", "SIFT-small, brute force", ["--data", SIFT, "--index", "brute", "--repeats", "5"]),
     ("sift_hnsw", "SIFT-small, HNSW M 16, efC 200",
-     ["--data", SIFT, "--index", "hnsw", "--m", "16", "--efc", "200", "--ef", "10,16,20,40,80,160", "--repeats", "5"]),
+     ["--data", SIFT, "--index", "hnsw", "--m", "16", "--efc", "200", "--ef", "10,16,20,40,80,160", "--repeats", "101"]),
     ("c200k_brute", "200k clustered, brute force", ["--data", C200K, "--index", "brute", "--repeats", "3"]),
     ("c200k_hnsw", "200k clustered, HNSW M 16, efC 200",
-     ["--data", C200K, "--index", "hnsw", "--m", "16", "--efc", "200", "--ef", "10,20,40,100", "--repeats", "5"]),
+     ["--data", C200K, "--index", "hnsw", "--m", "16", "--efc", "200", "--ef", "10,20,40,100", "--repeats", "101"]),
 ]
 
 
@@ -96,6 +99,7 @@ def main():
     ap.add_argument("--bench", default="build/vsearch_bench")
     ap.add_argument("--cpu", type=int, default=2, help="logical CPU to pin every run to")
     ap.add_argument("--no-pin", action="store_true", help="let the OS move the thread between cores")
+    ap.add_argument("--only", help="comma-separated configuration names, e.g. c200k_hnsw")
     ap.add_argument("--skip-200k", action="store_true", help="only SIFT-small (the 200k build takes minutes)")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # the summary has en dashes and µ; Windows pipes default to cp1252
@@ -104,7 +108,10 @@ def main():
         bench += ".exe"
     if not os.path.exists(bench):
         sys.exit(f"no benchmark binary at {bench}: build first (cmake --build build)")
-    configs = [c for c in CONFIGS if not (a.skip_200k and c[0].startswith("c200k"))]
+    configs = [c for c in CONFIGS if not (a.skip_200k and c[0].startswith("c200k"))
+               and (a.only is None or c[0] in a.only.split(","))]
+    if not configs:
+        sys.exit("no configuration selected; names: " + ", ".join(c[0] for c in CONFIGS))
     os.makedirs(a.out, exist_ok=True)
 
     results = {name: [] for name, _, _ in configs}
