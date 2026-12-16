@@ -27,11 +27,11 @@ This summarises the HNSW design that ADRs 0005–0013 built up piece by piece, w
 ## Gate B2 (fresh clone of 08f8df8, Release, 16 Dec)
 
 0 warnings; 106 of 106 tests, none skipped; SIFT-small checksum verified. M = 16, efC = 200: build 4.0 s, all 8
-rules hold, 0 unreachable on every layer; **recall@10 0.965 at efSearch 16** (262 distance computations per
+rules hold, 0 unreachable on every layer (build 3.4 s on the quiet re-run); **recall@10 0.965 at efSearch 16** (262 distance computations per
 query), 0.980 at 20 (302), 0.996 at 40. **Gate passes** (≥ 0.95 at some efSearch ≤ 100).
 
-At recall 0.98: about **13,000 QPS vs brute force's 667** (19.5×), with 33× fewer distance computations (302 vs
-10,000). The time ratio is below the distance ratio because graph search adds random memory access, heap work and
+At recall 0.98 (quiet machine, two runs): **15,400–16,600 QPS vs brute force's 807–811** (about 19–20×), with
+33× fewer distance computations (302 vs 10,000). At efSearch 16: 18,700 QPS in both runs. The time ratio is below the distance ratio because graph search adds random memory access, heap work and
 visited-table checks per distance; the flat layout (Day 15) targets that.
 
 ## Two open questions answered
@@ -50,12 +50,14 @@ better-spread links. At efC 25 the heuristic is *worse* (0.931): from a small ca
 (sparser graph, fewer distances per query). So efC 200 is the right default for the heuristic; 400 costs 1.7×
 the build time for +0.001.
 
-**M, re-timed (efC 200):** fastest efSearch reaching 0.95: M = 8 at ef 40 (0.989, 10,300 QPS), M = 16 at ef 20
-(0.980, 13,000), M = 32 at ef 10 (0.950, 16,800). For the same recall 0.98, M = 16 is fastest (13,000 vs 11,800 at
-M = 32, which pays for more links per step). Memory 6.45 / 7.04 / 8.25 MiB. M = 16 stays the default.
+**M, re-timed on a quiet machine (efC 200, two runs each):** at recall ≈ 0.98, M = 8 needs ef 40 (0.989,
+12,700–12,900 QPS), M = 16 ef 20 (0.980, 15,400–16,600), M = 32 ef 20 (0.984, 14,100–14,900). M = 16 is fastest
+for that recall; M = 32 pays for more links per step. Builds 2.9 / 3.4 / 3.6 s. Memory 6.45 / 7.04 / 8.25 MiB. M = 16 stays the default.
 
 ## Timing note
 
-A process I didn't start (another session's `python`, ~3.5 cores) ran during the sweeps, so these times are not
-quiet-machine times. Two back-to-back runs agreed within 0.2–8%; recall and distance counts are exact and
-unaffected. A fully quiet re-run is still open.
+The first sweeps ran while another session's process used ~3.5 cores (brute force measured 667 QPS, HNSW 13,000
+at 0.98). All times above are from a re-run after it finished (CPU 7–9% before and during): brute force back to
+807–811 QPS, matching Day 3. The load slowed both by ~18%, so ratios and every conclusion were unchanged. Run to
+run spread: under 1% at efSearch ≤ 16, up to 8% at 20–40, up to 20% at 64 (single short passes; quote ranges).
+Recall and distance counts are exact.

@@ -22,7 +22,7 @@ Hardware: AMD Ryzen 7 7435HS, single thread, Release (GCC 14, -O3). SIFT-small: 
 | Flat NSW, SIFT-small (m = 16, efConstruction = 200, build 5.2 s) | see the table below; 0 of 10,000 nodes unreachable |
 | Random levels, M = 16, 1,000,000 draws | layers 1–4 hold 62,350 / 3,877 / 243 / 13 nodes (expected n/16^l: 62,500 / 3,906 / 244 / 15) |
 | HNSW insertion, SIFT-small (m = 16, efConstruction = 200) | build 4.7 s; layers 10,000 / 606 / 35 / 1; layer 1 splits into two islands (317 + 289) with simple neighbour selection: the paper's Fig. 2 problem, fixed by the heuristic later |
-| **HNSW, Gate B2** (fresh clone; M = 16, efC = 200, heuristic; build 4.0 s; all invariants hold) | recall@10 **0.965 at ef 16**, 0.980 at ef 20 (13,000 QPS, 302 distances/query vs brute force's 10,000), 0.996 at ef 40. ADR 0014 |
+| **HNSW, Gate B2** (fresh clone; M = 16, efC = 200, heuristic; build 4.0 s; all invariants hold) | recall@10 **0.965 at ef 16** (18,700 QPS), 0.980 at ef 20 (15,400–16,600 QPS, 302 distances/query; brute force 811 QPS, 10,000 distances), 0.996 at ef 40. ADR 0014 |
 | Why that slow | one float accumulator: each add waits for the last. 4 accumulators: 3.4× faster (scratch test). SIMD comes at gate B5 |
 
 ## Plan
