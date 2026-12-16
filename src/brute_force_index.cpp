@@ -11,14 +11,14 @@
 
 namespace vsearch {
 
-using detail::check_vector;
 
 BruteForceIndex::BruteForceIndex(std::size_t dim, Metric metric) : dim_(dim), metric_(metric) {
   if (dim == 0) throw std::invalid_argument("dimension must be at least 1");
 }
 
-void BruteForceIndex::add(VectorId id, std::span<const float> vector) {
-  check_vector(vector, dim_, "vector");
+void BruteForceIndex::add(VectorId id, std::span<const float> input) {
+  std::vector<float> buffer;
+  const std::span<const float> vector = detail::prepare(input, dim_, metric_, "vector", buffer);
   if (row_of_.contains(id)) {
     throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
   }
@@ -32,8 +32,9 @@ float BruteForceIndex::distance(std::span<const float> query, std::size_t row) c
   return metric_distance(metric_, query, stored);
 }
 
-std::vector<SearchResult> BruteForceIndex::search(std::span<const float> query, std::size_t k) const {
-  check_vector(query, dim_, "query");
+std::vector<SearchResult> BruteForceIndex::search(std::span<const float> input, std::size_t k) const {
+  std::vector<float> buffer;
+  const std::span<const float> query = detail::prepare(input, dim_, metric_, "query", buffer);
   k = std::min(k, size());
   if (k == 0) return {};
 

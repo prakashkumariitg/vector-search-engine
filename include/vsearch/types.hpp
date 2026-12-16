@@ -9,6 +9,7 @@ using VectorId = std::uint64_t;
 enum class Metric {
   kL2,            // squared Euclidean distance
   kInnerProduct,  // reported as the negated inner product, so smaller is still closer
+  kCosine,        // vectors normalised to length 1 on add and query; reported as 1 - cosine, in [0, 2] (ADR 0013)
 };
 
 // One search hit. Lower distance = closer, for every metric.

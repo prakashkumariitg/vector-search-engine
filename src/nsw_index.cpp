@@ -20,8 +20,9 @@ NswIndex::NswIndex(std::size_t dim, Metric metric, NswParams params)
   if (params_.ef_construction == 0) throw std::invalid_argument("ef_construction must be at least 1");
 }
 
-void NswIndex::add(VectorId id, std::span<const float> vector) {
-  detail::check_vector(vector, dim_, "vector");
+void NswIndex::add(VectorId id, std::span<const float> input) {
+  std::vector<float> buffer;
+  const std::span<const float> vector = detail::prepare(input, dim_, metric_, "vector", buffer);
   if (node_of_.contains(id)) {
     throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
   }
@@ -63,8 +64,9 @@ void NswIndex::shrink(NodeId node) {
   }
 }
 
-std::vector<SearchResult> NswIndex::search(std::span<const float> query, std::size_t k, std::size_t ef) const {
-  detail::check_vector(query, dim_, "query");
+std::vector<SearchResult> NswIndex::search(std::span<const float> input, std::size_t k, std::size_t ef) const {
+  std::vector<float> buffer;
+  const std::span<const float> query = detail::prepare(input, dim_, metric_, "query", buffer);
   if (k == 0 || size() == 0) return {};
 
   // Scratch for the visited marks: one per thread, so concurrent searches don't share it (ADR 0010).

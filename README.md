@@ -6,7 +6,8 @@ against exact brute-force search.
 > Status: **exact search, dataset loading and measurement done**: brute force reproduces SIFT-small's official
 > ground truth; recall@k and a benchmark tool; graph beam search; a flat NSW graph index; **HNSW insert and
 > search** with heuristic neighbour selection; parameter sweeps; a graph invariant checker run after every build in
-> the tests. CI on GCC, Clang (ASan + UBSan) and MSVC. Next: edge cases, inner product and cosine (Gate B2).
+> the tests; L2, inner product and cosine; edge cases (empty, k > n, duplicates, search between inserts).
+> CI on GCC, Clang (ASan + UBSan) and MSVC. Next: Gate B2 review.
 
 ## Results so far
 
@@ -128,6 +129,13 @@ skipped candidates) is off: slightly higher recall per ef, more work per unit of
 entry point on the top layer, layer sizes, id map, vector storage) and reports unreachable nodes per layer. It
 runs after every build in the tests. SIFT-small: all rules hold, 0 unreachable on every layer. Found on day one:
 inner product leaves nodes unreachable even with the heuristic (58 of 1,500 random vectors; L2: 0).
+
+### Metrics and edge cases (Day 13, ADR 0013)
+
+`Metric::kL2`, `kInnerProduct` and `kCosine` (normalised on add and query; distance 1 − cos; zero vector
+rejected). Raw inner product is not a distance: on 1,500 random vectors it leaves 58 nodes unreachable, **all**
+from the shorter half by length, while long vectors become hubs. Cosine on the same data: 0. Known limit: a group
+of identical vectors at least as large as the layer-0 cap (2M) forms a closed island; dedupe on insert if needed.
 
 ## Benchmark
 

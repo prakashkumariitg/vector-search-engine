@@ -34,14 +34,16 @@ HnswIndex::HnswIndex(std::size_t dim, Metric metric, HnswParams params)
       levels_(params_.m, params_.seed),
       graph_(params_.max_degree, params_.max_degree0) {}
 
-void HnswIndex::add(VectorId id, std::span<const float> vector) {
-  detail::check_vector(vector, dim_, "vector");
+void HnswIndex::add(VectorId id, std::span<const float> input) {
+  std::vector<float> buffer;
+  const std::span<const float> vector = detail::prepare(input, dim_, metric_, "vector", buffer);
   if (node_of_.contains(id)) throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
   insert(id, vector, levels_.next());
 }
 
-void HnswIndex::add_with_level(VectorId id, std::span<const float> vector, int level) {
-  detail::check_vector(vector, dim_, "vector");
+void HnswIndex::add_with_level(VectorId id, std::span<const float> input, int level) {
+  std::vector<float> buffer;
+  const std::span<const float> vector = detail::prepare(input, dim_, metric_, "vector", buffer);
   if (node_of_.contains(id)) throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
   if (level < 0) throw std::invalid_argument("level must be >= 0");
   insert(id, vector, level);
@@ -111,9 +113,10 @@ void HnswIndex::reserve(std::size_t n) {
   graph_.reserve(n);
 }
 
-std::vector<SearchResult> HnswIndex::search(std::span<const float> query, std::size_t k, std::size_t ef,
+std::vector<SearchResult> HnswIndex::search(std::span<const float> input, std::size_t k, std::size_t ef,
                                             SearchStats* stats) const {
-  detail::check_vector(query, dim_, "query");
+  std::vector<float> buffer;
+  const std::span<const float> query = detail::prepare(input, dim_, metric_, "query", buffer);
   if (k == 0 || size() == 0) return {};
 
   std::size_t computed = 0;
