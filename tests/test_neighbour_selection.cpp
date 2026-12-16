@@ -59,8 +59,7 @@ TEST(NeighbourSelection, OneDimensionalExercise) {
   const Scene line{{{1}, {2}, {3}, {4}}, {0}};
   auto between_line = [&](VectorId a, VectorId b) { return line.between(a, b); };
   EXPECT_EQ(ids(vsearch::select_heuristic(line.candidates(), 3, between_line)), (std::vector<VectorId>{0}));
-  EXPECT_EQ(ids(vsearch::select_heuristic(line.candidates(), 3, between_line, true)),
-            (std::vector<VectorId>{0, 1, 2}));
+  EXPECT_EQ(ids(vsearch::select_heuristic(line.candidates(), 3, between_line, true)), (std::vector<VectorId>{0, 1, 2}));
 }
 
 // An exact tie: e = (0.5, 1) is exactly as far from the kept r = (1, 0) as from q = (0, 0) (both 1.25, exact in

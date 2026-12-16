@@ -1,5 +1,3 @@
-#include "vsearch/recall.hpp"
-
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -10,6 +8,7 @@
 
 #include "vsearch/brute_force_index.hpp"
 #include "vsearch/distance.hpp"
+#include "vsearch/recall.hpp"
 
 namespace fs = std::filesystem;
 using vsearch::IntMatrix;
@@ -35,9 +34,7 @@ TEST(Recall, OnlyTheFirstKOfEachSideCount) {
   EXPECT_DOUBLE_EQ(recall_at_k(Ids{1, 9, 2}, Truth{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 2), 0.5);
 }
 
-TEST(Recall, ARepeatedIdCountsOnce) {
-  EXPECT_DOUBLE_EQ(recall_at_k(Ids{5, 5, 5}, Truth{5, 6, 7}, 3), 1.0 / 3.0);
-}
+TEST(Recall, ARepeatedIdCountsOnce) { EXPECT_DOUBLE_EQ(recall_at_k(Ids{5, 5, 5}, Truth{5, 6, 7}, 3), 1.0 / 3.0); }
 
 TEST(Recall, FewerResultsThanKCountAsMisses) {
   EXPECT_DOUBLE_EQ(recall_at_k(Ids{1}, Truth{1, 2, 3, 4}, 4), 0.25);

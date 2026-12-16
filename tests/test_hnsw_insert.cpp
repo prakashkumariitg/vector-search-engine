@@ -39,8 +39,10 @@ std::vector<std::vector<float>> random_points(std::size_t n, std::size_t dim, st
 
 // The lesson's worked example: 1-D, M = 2, upper cap 2, layer-0 cap 4, levels fixed by hand.
 TEST(HnswInsert, ReproducesTheLessonExample) {
-  HnswIndex index(1, Metric::kL2, HnswParams{.m = 2, .max_degree = 2, .max_degree0 = 4, .ef_construction = 100,
-                                          .selection = vsearch::Selection::kSimple});
+  HnswIndex index(
+      1, Metric::kL2,
+      HnswParams{
+          .m = 2, .max_degree = 2, .max_degree0 = 4, .ef_construction = 100, .selection = vsearch::Selection::kSimple});
   enum : NodeId { A, B, C, D, E, F };
   const std::vector<std::pair<float, int>> inserts{{0.0f, 1}, {10.0f, 0}, {20.0f, 2}, {12.0f, 0}, {5.0f, 1}};
   for (const auto& [x, level] : inserts) index.add_with_level(index.size(), std::vector<float>{x}, level);
@@ -108,8 +110,9 @@ TEST(HnswInsert, InsertionSearchLosesAlmostNoNeighboursComparedWithExhaustive) {
     }
   }
   auto link_quality = [&](std::size_t ef_construction) {
-    HnswIndex index(dim, Metric::kL2, HnswParams{.m = m, .ef_construction = ef_construction, .seed = 2,
-                                           .selection = vsearch::Selection::kSimple});
+    HnswIndex index(
+        dim, Metric::kL2,
+        HnswParams{.m = m, .ef_construction = ef_construction, .seed = 2, .selection = vsearch::Selection::kSimple});
     for (std::size_t i = 0; i < n; ++i) index.add(i, pts[i]);
     double total = 0;
     for (NodeId node = 0; node < n; ++node) {
@@ -126,8 +129,8 @@ TEST(HnswInsert, InsertionSearchLosesAlmostNoNeighboursComparedWithExhaustive) {
     return total / static_cast<double>(n);
   };
   const double normal = link_quality(100), exhaustive = link_quality(n);
-  std::cout << "[ info ] layer-0 link quality: efConstruction 100 -> " << normal << ", exhaustive (" << n
-            << ") -> " << exhaustive << "\n";
+  std::cout << "[ info ] layer-0 link quality: efConstruction 100 -> " << normal << ", exhaustive (" << n << ") -> "
+            << exhaustive << "\n";
   EXPECT_GE(normal, exhaustive - 0.02);
   EXPECT_GE(exhaustive, 0.7);  // sanity: well above what random links would give (~0.004)
 }
@@ -145,7 +148,8 @@ TEST(HnswInsert, SameSeedSameGraphDifferentSeedDifferentGraph) {
   bool any_difference = false;
   for (NodeId node = 0; node < pts.size(); ++node) {
     ASSERT_EQ(a.graph().level(node), b.graph().level(node));
-    for (int l = 0; l <= a.graph().level(node); ++l) ASSERT_TRUE(std::ranges::equal(a.graph().links(node, l), b.graph().links(node, l)));
+    for (int l = 0; l <= a.graph().level(node); ++l)
+      ASSERT_TRUE(std::ranges::equal(a.graph().links(node, l), b.graph().links(node, l)));
     if (a.graph().level(node) != c.graph().level(node)) any_difference = true;
   }
   EXPECT_TRUE(any_difference);

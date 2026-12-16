@@ -1,5 +1,3 @@
-#include "vsearch/brute_force_index.hpp"
-
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -8,6 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "vsearch/brute_force_index.hpp"
 #include "vsearch/distance.hpp"
 
 using vsearch::BruteForceIndex;
@@ -128,8 +127,8 @@ TEST_P(BruteForceMatchesFullSort, OnRandomData) {
 
       std::vector<SearchResult> expected;
       for (std::size_t i = 0; i < kCount; ++i) {
-        const float d = metric == Metric::kL2 ? vsearch::l2_squared(query, data[i])
-                                              : -vsearch::inner_product(query, data[i]);
+        const float d =
+            metric == Metric::kL2 ? vsearch::l2_squared(query, data[i]) : -vsearch::inner_product(query, data[i]);
         expected.push_back({static_cast<VectorId>(i), d});
       }
       std::sort(expected.begin(), expected.end(), [](const SearchResult& a, const SearchResult& b) {
@@ -137,16 +136,14 @@ TEST_P(BruteForceMatchesFullSort, OnRandomData) {
       });
 
       for (const std::size_t k : {std::size_t{1}, std::size_t{10}, std::size_t{100}}) {
-        const std::vector<SearchResult> want(expected.begin(),
-                                             expected.begin() + static_cast<std::ptrdiff_t>(k));
+        const std::vector<SearchResult> want(expected.begin(), expected.begin() + static_cast<std::ptrdiff_t>(k));
         ASSERT_EQ(index.search(query, k), want) << "ties=" << with_ties << " query=" << q << " k=" << k;
       }
     }
   }
 }
 
-INSTANTIATE_TEST_SUITE_P(Metrics, BruteForceMatchesFullSort,
-                         ::testing::Values(Metric::kL2, Metric::kInnerProduct),
+INSTANTIATE_TEST_SUITE_P(Metrics, BruteForceMatchesFullSort, ::testing::Values(Metric::kL2, Metric::kInnerProduct),
                          [](const ::testing::TestParamInfo<Metric>& param_info) {
                            return param_info.param == Metric::kL2 ? "L2" : "InnerProduct";
                          });

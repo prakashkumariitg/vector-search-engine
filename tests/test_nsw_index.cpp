@@ -1,5 +1,3 @@
-#include "vsearch/nsw_index.hpp"
-
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -13,6 +11,7 @@
 #include <vector>
 
 #include "vsearch/brute_force_index.hpp"
+#include "vsearch/nsw_index.hpp"
 #include "vsearch/recall.hpp"
 
 using vsearch::Metric;
@@ -170,8 +169,8 @@ TEST(NswIndex, EfAtLeastNIsExactOverReachableNodesBothMetrics) {
     for (std::size_t i = 0; i < pts.size(); ++i) {
       if (seen[i]) exact_reachable.add(i, pts[i]);
     }
-    std::cout << "[ info ] " << (metric == Metric::kL2 ? "L2" : "IP") << ": "
-              << count_unreachable(index) << " of 300 unreachable\n";
+    std::cout << "[ info ] " << (metric == Metric::kL2 ? "L2" : "IP") << ": " << count_unreachable(index)
+              << " of 300 unreachable\n";
     for (const auto& q : random_points(10, 8, rng)) EXPECT_EQ(index.search(q, 5, 300), exact_reachable.search(q, 5));
   }
 }
@@ -210,8 +209,7 @@ TEST(NswIndex, RejectsBadInputAndParameters) {
   index.add(1, std::vector<float>{0, 0});
   EXPECT_THROW(index.add(1, std::vector<float>{1, 1}), std::invalid_argument);  // duplicate id
   EXPECT_THROW(index.add(2, std::vector<float>{1}), std::invalid_argument);
-  EXPECT_THROW(index.add(2, std::vector<float>{std::numeric_limits<float>::quiet_NaN(), 1}),
-               std::invalid_argument);
+  EXPECT_THROW(index.add(2, std::vector<float>{std::numeric_limits<float>::quiet_NaN(), 1}), std::invalid_argument);
   EXPECT_THROW(index.search(std::vector<float>{1}, 1, 1), std::invalid_argument);
   EXPECT_EQ(index.size(), 1u);
 }

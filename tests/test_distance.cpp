@@ -1,8 +1,8 @@
-#include "vsearch/distance.hpp"
-
 #include <gtest/gtest.h>
 
 #include <vector>
+
+#include "vsearch/distance.hpp"
 
 using vsearch::inner_product;
 using vsearch::l2_squared;

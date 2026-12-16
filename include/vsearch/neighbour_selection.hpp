@@ -29,8 +29,8 @@ inline std::vector<SearchResult> select_closest(std::span<const SearchResult> ca
 // in hnswlib). Returns at most m, closest first; may return fewer. With keep_pruned, fills up to m with the
 // closest skipped candidates (the paper's keepPrunedConnections). Costs up to |candidates| * m calls to between.
 template <typename BetweenFn>
-std::vector<SearchResult> select_heuristic(std::span<const SearchResult> candidates, std::size_t m,
-                                           BetweenFn&& between, bool keep_pruned = false) {
+std::vector<SearchResult> select_heuristic(std::span<const SearchResult> candidates, std::size_t m, BetweenFn&& between,
+                                           bool keep_pruned = false) {
   std::vector<SearchResult> sorted(candidates.begin(), candidates.end());
   std::sort(sorted.begin(), sorted.end(), closer);
   std::vector<SearchResult> kept, pruned;

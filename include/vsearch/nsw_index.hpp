@@ -48,11 +48,11 @@ class NswIndex {
   std::size_t dim_;
   Metric metric_;
   NswParams params_;
-  std::vector<float> data_;                  // row-major, one row per node
-  std::vector<VectorId> ids_;                // node -> user id
+  std::vector<float> data_;    // row-major, one row per node
+  std::vector<VectorId> ids_;  // node -> user id
   std::unordered_map<VectorId, NodeId> node_of_;
-  std::vector<std::vector<NodeId>> links_;   // node -> its links (directed: a shrink can drop one side)
-  VisitedTable visited_;                     // scratch for insertion searches
+  std::vector<std::vector<NodeId>> links_;  // node -> its links (directed: a shrink can drop one side)
+  VisitedTable visited_;                    // scratch for insertion searches
 };
 
 }  // namespace vsearch

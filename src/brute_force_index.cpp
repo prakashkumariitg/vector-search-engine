@@ -11,7 +11,6 @@
 
 namespace vsearch {
 
-
 BruteForceIndex::BruteForceIndex(std::size_t dim, Metric metric) : dim_(dim), metric_(metric) {
   if (dim == 0) throw std::invalid_argument("dimension must be at least 1");
 }

@@ -18,7 +18,6 @@ double recall_at_k(std::span<const VectorId> found, std::span<const std::int32_t
 
 // Mean of the per-query recall@k. results[q] is the search result for query q; truth row q is its
 // ground truth. Throws std::invalid_argument if the query counts differ or k is invalid.
-double mean_recall_at_k(const std::vector<std::vector<SearchResult>>& results, const IntMatrix& truth,
-                        std::size_t k);
+double mean_recall_at_k(const std::vector<std::vector<SearchResult>>& results, const IntMatrix& truth, std::size_t k);
 
 }  // namespace vsearch

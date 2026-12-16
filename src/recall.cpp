@@ -24,11 +24,10 @@ double recall_at_k(std::span<const VectorId> found, std::span<const std::int32_t
   return static_cast<double>(hits) / static_cast<double>(k);
 }
 
-double mean_recall_at_k(const std::vector<std::vector<SearchResult>>& results, const IntMatrix& truth,
-                        std::size_t k) {
+double mean_recall_at_k(const std::vector<std::vector<SearchResult>>& results, const IntMatrix& truth, std::size_t k) {
   if (results.size() != truth.rows) {
-    throw std::invalid_argument(std::to_string(results.size()) + " results but " +
-                                std::to_string(truth.rows) + " ground-truth rows");
+    throw std::invalid_argument(std::to_string(results.size()) + " results but " + std::to_string(truth.rows) +
+                                " ground-truth rows");
   }
   if (results.empty()) throw std::invalid_argument("no queries");
   double sum = 0.0;

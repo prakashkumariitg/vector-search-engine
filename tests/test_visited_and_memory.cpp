@@ -77,7 +77,7 @@ TEST(HnswMemory, CountsVectorsLinksAndHeaders) {
     }
   }
   EXPECT_EQ(m.graph.links, links);
-  EXPECT_GE(m.graph.link_bytes, links * sizeof(vsearch::NodeId));  // capacity >= size
+  EXPECT_GE(m.graph.link_bytes, links * sizeof(vsearch::NodeId));              // capacity >= size
   EXPECT_GE(m.graph.header_bytes, n * (sizeof(int) + sizeof(std::uint32_t)));  // level + upper offset per node
   EXPECT_LE(m.graph.allocations, 4u);  // flat layout (ADR 0015): four arrays, not one block per list
   EXPECT_GT(lists, n);

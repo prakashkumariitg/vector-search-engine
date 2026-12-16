@@ -211,8 +211,9 @@ TEST(EdgeCases, AllIdenticalVectorsStayValid) {
     for (VectorId i = 0; i < 300; ++i) index.add(i, v);
     const auto report = index.check();
     ASSERT_TRUE(report.ok()) << report.summary();
-    std::cout << "[ info ] 300 identical vectors (" << (selection == vsearch::Selection::kHeuristic ? "heuristic" : "simple")
-              << "): " << report.summary() << "\n";
+    std::cout << "[ info ] 300 identical vectors ("
+              << (selection == vsearch::Selection::kHeuristic ? "heuristic" : "simple") << "): " << report.summary()
+              << "\n";
     EXPECT_EQ(ids(index.search(v, 5, 300)), (std::vector<VectorId>{0, 1, 2, 3, 4}));
   }
 }
@@ -234,7 +235,7 @@ TEST(EdgeCases, DuplicateGroupsAtTheLayer0CapFormIslands) {
   };
   EXPECT_EQ(unreachable(2), 0u);
   EXPECT_EQ(unreachable(4), 0u);
-  EXPECT_GT(unreachable(8), 100u);   // groups of 8 = the cap
+  EXPECT_GT(unreachable(8), 100u);  // groups of 8 = the cap
   EXPECT_GT(unreachable(16), 100u);
 }
 

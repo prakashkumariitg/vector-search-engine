@@ -35,13 +35,13 @@ class FormatError : public std::runtime_error {
 };
 
 struct HnswParams {
-  std::size_t m = 16;                 // links a new node makes on each of its layers
-  std::size_t max_degree = 0;         // cap on upper layers; 0 means m
-  std::size_t max_degree0 = 0;        // cap on layer 0; 0 means 2 * m
-  std::size_t ef_construction = 200;  // beam width while inserting
-  std::uint64_t seed = 42;            // for the random levels: same seed, same graph
+  std::size_t m = 16;                           // links a new node makes on each of its layers
+  std::size_t max_degree = 0;                   // cap on upper layers; 0 means m
+  std::size_t max_degree0 = 0;                  // cap on layer 0; 0 means 2 * m
+  std::size_t ef_construction = 200;            // beam width while inserting
+  std::uint64_t seed = 42;                      // for the random levels: same seed, same graph
   Selection selection = Selection::kHeuristic;  // used for a new node's links and for trimming
-  bool keep_pruned = false;           // heuristic only: fill up to the limit with skipped candidates
+  bool keep_pruned = false;                     // heuristic only: fill up to the limit with skipped candidates
 };
 
 // Hierarchical navigable small world index (Malkov & Yashunin, arXiv 1603.09320).
@@ -144,10 +144,10 @@ class HnswIndex {
   HnswParams params_;
   LevelGenerator levels_;
   LayeredGraph graph_;
-  std::vector<float> data_;                       // row-major, one row per node
-  std::vector<VectorId> ids_;                     // node -> user id
+  std::vector<float> data_;    // row-major, one row per node
+  std::vector<VectorId> ids_;  // node -> user id
   std::unordered_map<VectorId, NodeId> node_of_;
-  VisitedTable visited_;                          // scratch for insertion searches
+  VisitedTable visited_;  // scratch for insertion searches
 };
 
 }  // namespace vsearch

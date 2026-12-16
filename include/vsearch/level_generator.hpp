@@ -36,9 +36,7 @@ class LevelGenerator {
   // gives (0, 1], so ln(U) is never ln(0). Smallest U = 2^-53, so the level is at most 36.7 * mL (13 for M = 16).
   // Built from raw bits, not std::uniform_real_distribution: the engine's output is fixed by the C++ standard,
   // a distribution's isn't (GCC and MSVC may differ), and levels must match on every compiler.
-  static double unit_from_bits(std::uint64_t bits) {
-    return 1.0 - static_cast<double>(bits >> 11) * 0x1.0p-53;
-  }
+  static double unit_from_bits(std::uint64_t bits) { return 1.0 - static_cast<double>(bits >> 11) * 0x1.0p-53; }
 
   double ml() const { return ml_; }
 

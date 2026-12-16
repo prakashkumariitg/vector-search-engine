@@ -25,8 +25,8 @@ using NodeId = std::uint32_t;
 // points, every reachable node is examined, so the result is exact. Throws std::invalid_argument if ef is 0.
 // `visited` is scratch space, reused across calls to avoid allocating (start() is called here).
 template <typename NeighboursFn, typename DistanceFn>
-std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std::size_t ef,
-                                       NeighboursFn&& neighbours, DistanceFn&& distance, VisitedTable& visited) {
+std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std::size_t ef, NeighboursFn&& neighbours,
+                                       DistanceFn&& distance, VisitedTable& visited) {
   if (ef == 0) throw std::invalid_argument("ef must be at least 1");
 
   auto worse = [](const SearchResult& a, const SearchResult& b) { return closer(b, a); };
@@ -70,8 +70,8 @@ std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std
 
 // As above with a fresh table: simpler, allocates per call. For tests and one-off searches.
 template <typename NeighboursFn, typename DistanceFn>
-std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std::size_t ef,
-                                       NeighboursFn&& neighbours, DistanceFn&& distance) {
+std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std::size_t ef, NeighboursFn&& neighbours,
+                                       DistanceFn&& distance) {
   VisitedTable visited;
   return search_layer(entry_points, ef, neighbours, distance, visited);
 }

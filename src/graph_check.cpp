@@ -86,8 +86,8 @@ GraphReport check_graph(const LayeredGraph& g) {
   }
   for (std::size_t l = 0; l < counted.size(); ++l) {  // rule 7
     if (g.layer_size(static_cast<int>(l)) != counted[l]) {
-      r.add("layer " + std::to_string(l) + " size " + std::to_string(g.layer_size(static_cast<int>(l))) +
-            ", recount " + std::to_string(counted[l]));
+      r.add("layer " + std::to_string(l) + " size " + std::to_string(g.layer_size(static_cast<int>(l))) + ", recount " +
+            std::to_string(counted[l]));
     }
   }
 

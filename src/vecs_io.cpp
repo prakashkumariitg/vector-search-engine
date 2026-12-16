@@ -33,8 +33,9 @@ Matrix<T> read_vecs(const std::filesystem::path& path, std::size_t max_rows) {
     if (got == 0) break;  // clean end of file, between rows
     const std::string where = "row " + std::to_string(m.rows);
     if (got != sizeof d) fail(path, where + ": file ends inside the dimension field (truncated?)");
-    if (d <= 0 || d > kMaxDim) fail(path, where + ": dimension " + std::to_string(d) + " is not in 1.." +
-                                              std::to_string(kMaxDim) + " (wrong format or corrupt?)");
+    if (d <= 0 || d > kMaxDim)
+      fail(path, where + ": dimension " + std::to_string(d) + " is not in 1.." + std::to_string(kMaxDim) +
+                     " (wrong format or corrupt?)");
     const auto dim = static_cast<std::size_t>(d);
     if (m.rows == 0) {
       m.dim = dim;
@@ -55,8 +56,8 @@ Matrix<T> read_vecs(const std::filesystem::path& path, std::size_t max_rows) {
     const auto want = static_cast<std::streamsize>(dim * sizeof(T));
     in.read(reinterpret_cast<char*>(m.values.data() + offset), want);
     if (in.gcount() != want) {
-      fail(path, where + ": expected " + std::to_string(want) + " bytes of values, got " +
-                     std::to_string(in.gcount()) + " (truncated?)");
+      fail(path, where + ": expected " + std::to_string(want) + " bytes of values, got " + std::to_string(in.gcount()) +
+                     " (truncated?)");
     }
     ++m.rows;
   }

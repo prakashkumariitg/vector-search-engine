@@ -1,5 +1,3 @@
-#include "vsearch/graph_search.hpp"
-
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -10,6 +8,7 @@
 
 #include "vsearch/brute_force_index.hpp"
 #include "vsearch/distance.hpp"
+#include "vsearch/graph_search.hpp"
 #include "vsearch/recall.hpp"
 
 using vsearch::NodeId;

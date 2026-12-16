@@ -72,9 +72,8 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
 
   // Phase 2: link in, on each layer the node lives on, from min(top, level) down to 0.
   for (int layer = std::min(top, level); layer >= 0; --layer) {
-    const auto found =
-        search_layer(entry_points, std::max(params_.ef_construction, params_.m), layer_links(layer), distance,
-                     visited_);
+    const auto found = search_layer(entry_points, std::max(params_.ef_construction, params_.m), layer_links(layer),
+                                    distance, visited_);
     for (const SearchResult& chosen : select(found, params_.m)) {
       const auto neighbour = static_cast<NodeId>(chosen.id);
       graph_.add_link(node, layer, neighbour);

@@ -62,9 +62,11 @@ std::vector<std::size_t> parse_list(const std::string& text) {
 }
 
 [[noreturn]] void usage(const char* why) {
-  std::fprintf(stderr, "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
-                       "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
-                       "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]\n", why);
+  std::fprintf(stderr,
+               "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
+               "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
+               "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]\n",
+               why);
   std::exit(2);
 }
 
@@ -76,6 +78,7 @@ Options parse(int argc, char** argv) {
       if (i + 1 >= argc) usage(("missing value after " + a).c_str());
       return argv[++i];
     };
+    // clang-format off: one option per line, read as a table
     if (a == "--data") o.prefix = value();
     else if (a == "--k") o.k = std::stoul(value());
     else if (a == "--repeats") o.repeats = std::stoi(value());
@@ -89,6 +92,7 @@ Options parse(int argc, char** argv) {
     else if (a == "--save-index") o.save_index = value();
     else if (a == "--load-index") o.load_index = value();
     else usage(("unknown argument " + a).c_str());
+    // clang-format on
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
   if (o.selection != "heuristic" && o.selection != "simple") usage("--selection must be heuristic or simple");
@@ -137,15 +141,13 @@ bool print_environment() {
   timing_ok = false;
 #endif
 #endif
-  std::printf("env       %s; %s; %zu-bit; %u logical CPUs usable by this process; searches run on 1 thread\n", compiler.c_str(),
-              build.c_str(), sizeof(void*) * 8, std::thread::hardware_concurrency());
+  std::printf("env       %s; %s; %zu-bit; %u logical CPUs usable by this process; searches run on 1 thread\n",
+              compiler.c_str(), build.c_str(), sizeof(void*) * 8, std::thread::hardware_concurrency());
   if (!timing_ok) std::fprintf(stderr, "WARNING: not a Release build: timings below are not representative\n");
   return timing_ok;
 }
 
-double seconds_since(Clock::time_point start) {
-  return std::chrono::duration<double>(Clock::now() - start).count();
-}
+double seconds_since(Clock::time_point start) { return std::chrono::duration<double>(Clock::now() - start).count(); }
 
 }  // namespace
 
@@ -158,8 +160,8 @@ int main(int argc, char** argv) try {
   if (base.dim != queries.dim) usage("base and query dimensions differ");
   if (opt.k > truth.dim) usage("k is larger than the ground truth's row length");
 
-  std::printf("dataset   %s: %zu base x %zu dims, %zu queries, truth top-%zu\n", opt.prefix.c_str(),
-              base.rows, base.dim, queries.rows, truth.dim);
+  std::printf("dataset   %s: %zu base x %zu dims, %zu queries, truth top-%zu\n", opt.prefix.c_str(), base.rows,
+              base.dim, queries.rows, truth.dim);
 
   // Times `search(query_row)` over all queries: one warm-up pass, then opt.repeats timed passes.
   struct Timed {
@@ -197,8 +199,8 @@ int main(int argc, char** argv) try {
 
     const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k); });
     const double qps = nq / t.median;
-    std::printf("search    k=%zu, %d timed passes, median %.4f s/pass (min %.4f, max %.4f)\n", opt.k,
-                opt.repeats, t.median, t.min, t.max);
+    std::printf("search    k=%zu, %d timed passes, median %.4f s/pass (min %.4f, max %.4f)\n", opt.k, opt.repeats,
+                t.median, t.min, t.max);
     std::printf("speed     %.0f QPS, %.1f us/query (single thread)\n", qps, 1e6 / qps);
     std::printf("recall@%zu %.4f\n", opt.k, vsearch::mean_recall_at_k(t.results, truth, opt.k));
 
@@ -221,11 +223,13 @@ int main(int argc, char** argv) try {
         const bool loading = !opt.load_index.empty();
         vsearch::HnswIndex index = [&] {
           if (loading) return vsearch::HnswIndex::load(opt.load_index);  // checked: all 8 rules, before returning
-          vsearch::HnswIndex built(base.dim, vsearch::Metric::kL2,
-                                   vsearch::HnswParams{.m = m, .ef_construction = efc,
-                                                       .selection = opt.selection == "simple" ? vsearch::Selection::kSimple
-                                                                                              : vsearch::Selection::kHeuristic,
-                                                       .keep_pruned = opt.keep_pruned});
+          vsearch::HnswIndex built(
+              base.dim, vsearch::Metric::kL2,
+              vsearch::HnswParams{
+                  .m = m,
+                  .ef_construction = efc,
+                  .selection = opt.selection == "simple" ? vsearch::Selection::kSimple : vsearch::Selection::kHeuristic,
+                  .keep_pruned = opt.keep_pruned});
           built.reserve(base.rows);
           for (std::size_t i = 0; i < base.rows; ++i) built.add(i, base.row(i));
           return built;
@@ -249,12 +253,14 @@ int main(int argc, char** argv) try {
         const auto& prm = index.params();
         std::printf("\nindex     HNSW (%s%s), m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, %s %.3f s, layers",
                     prm.selection == vsearch::Selection::kSimple ? "simple" : "heuristic",
-                    prm.keep_pruned ? ", keep pruned" : "", prm.m, prm.max_degree, prm.max_degree0,
-                    prm.ef_construction, static_cast<unsigned long long>(prm.seed), loading ? "load" : "build", build_s);
+                    prm.keep_pruned ? ", keep pruned" : "", prm.m, prm.max_degree, prm.max_degree0, prm.ef_construction,
+                    static_cast<unsigned long long>(prm.seed), loading ? "load" : "build", build_s);
         for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
-        // Every number below comes from a graph that passed the invariant checker (ADR 0012); a broken graph stops here.
+        // Every number below comes from a graph that passed the invariant checker (ADR 0012); a broken graph stops
+        // here.
         const auto report = index.check();
-        std::printf("\ncheck     %s; unreachable from the entry point, per layer:", report.ok() ? "all 8 rules hold" : "FAILED");
+        std::printf("\ncheck     %s; unreachable from the entry point, per layer:",
+                    report.ok() ? "all 8 rules hold" : "FAILED");
         for (std::size_t l = 0; l < report.unreachable_per_layer.size(); ++l) {
           std::printf(" L%zu %zu", l, report.unreachable_per_layer[l]);
         }
@@ -262,16 +268,24 @@ int main(int argc, char** argv) try {
           std::fprintf(stderr, "\n%s\n", report.summary().c_str());
           return 1;
         }
-        std::printf("\nmemory    %.2f MiB = %.0f B/node: vectors %.0f, links %.0f (%.1f links/node), bookkeeping %.0f, "
-                    "ids %.0f; %zu heap blocks for links\n",
-                    static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,
-                    static_cast<double>(mem.vector_bytes) / n, static_cast<double>(mem.graph.link_bytes) / n,
-                    static_cast<double>(mem.graph.links) / n, static_cast<double>(mem.graph.header_bytes) / n,
-                    static_cast<double>(mem.id_bytes) / n, mem.graph.allocations);
+        std::printf(
+            "\nmemory    %.2f MiB = %.0f B/node: vectors %.0f, links %.0f (%.1f links/node), bookkeeping %.0f, "
+            "ids %.0f; %zu heap blocks for links\n",
+            static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,
+            static_cast<double>(mem.vector_bytes) / n, static_cast<double>(mem.graph.link_bytes) / n,
+            static_cast<double>(mem.graph.links) / n, static_cast<double>(mem.graph.header_bytes) / n,
+            static_cast<double>(mem.id_bytes) / n, mem.graph.allocations);
         std::printf("search    k=%zu, %d timed passes per row, median pass\n", opt.k, opt.repeats);
         std::printf("%8s %10s %10s %12s %14s\n", "efSearch", "recall@k", "QPS", "us/query", "dist/query");
-        Best best{prm.m, prm.ef_construction, build_s, static_cast<double>(mem.total()) / (1 << 20), static_cast<double>(mem.total()) / n,
-                  0, 0, 0, 0};
+        Best best{prm.m,
+                  prm.ef_construction,
+                  build_s,
+                  static_cast<double>(mem.total()) / (1 << 20),
+                  static_cast<double>(mem.total()) / n,
+                  0,
+                  0,
+                  0,
+                  0};
         for (const std::size_t ef : opt.efs) {
           const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); });
           std::size_t work = 0;
@@ -283,7 +297,8 @@ int main(int argc, char** argv) try {
           const double recall = vsearch::mean_recall_at_k(t.results, truth, opt.k);
           const double qps = nq / t.median, dist = static_cast<double>(work) / nq;
           std::printf("%8zu %10.4f %10.0f %12.1f %14.1f\n", ef, recall, qps, 1e6 * t.median / nq, dist);
-          if (recall >= 0.95 && qps > best.qps) best = {prm.m, prm.ef_construction, build_s, best.mib, best.bytes_per_node, ef, recall, qps, dist};
+          if (recall >= 0.95 && qps > best.qps)
+            best = {prm.m, prm.ef_construction, build_s, best.mib, best.bytes_per_node, ef, recall, qps, dist};
         }
         summary.push_back(best);
         if (&m == &opt.ms.back() && &efc == &opt.efcs.back()) {
@@ -293,8 +308,8 @@ int main(int argc, char** argv) try {
       }
     }
     std::printf("\nsummary   fastest efSearch reaching recall@%zu >= 0.95, per (M, efConstruction)\n", opt.k);
-    std::printf("%4s %6s %9s %8s %8s %6s %9s %8s %10s\n", "M", "efC", "build s", "MiB", "B/node", "ef", "recall",
-                "QPS", "dist/q");
+    std::printf("%4s %6s %9s %8s %8s %6s %9s %8s %10s\n", "M", "efC", "build s", "MiB", "B/node", "ef", "recall", "QPS",
+                "dist/q");
     for (const Best& b : summary) {
       if (b.ef == 0) {
         std::printf("%4zu %6zu %9.2f %8.2f %8.0f %6s\n", b.m, b.efc, b.build_s, b.mib, b.bytes_per_node, "none");
@@ -314,8 +329,8 @@ int main(int argc, char** argv) try {
     std::printf("%8s %10s %10s %12s\n", "efSearch", "recall@k", "QPS", "us/query");
     for (const std::size_t ef : opt.efs) {
       const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); });
-      std::printf("%8zu %10.4f %10.0f %12.1f\n", ef, vsearch::mean_recall_at_k(t.results, truth, opt.k),
-                  nq / t.median, 1e6 * t.median / nq);
+      std::printf("%8zu %10.4f %10.0f %12.1f\n", ef, vsearch::mean_recall_at_k(t.results, truth, opt.k), nq / t.median,
+                  1e6 * t.median / nq);
     }
     deep.resize(queries.rows);
     for (std::size_t q = 0; q < queries.rows; ++q) deep[q] = index.search(queries.row(q), truth.dim, truth.dim);

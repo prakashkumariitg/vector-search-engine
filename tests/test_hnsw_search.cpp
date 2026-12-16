@@ -36,10 +36,11 @@ std::vector<VectorId> ids_of(const std::vector<SearchResult>& r) {
 
 // Day 8's worked example graph (A..F), built with fixed levels.
 HnswIndex lesson_graph() {
-  HnswIndex index(1, Metric::kL2, HnswParams{.m = 2, .max_degree = 2, .max_degree0 = 4, .ef_construction = 100,
-                                          .selection = vsearch::Selection::kSimple});
-  const std::vector<std::pair<float, int>> inserts{{0.0f, 1}, {10.0f, 0}, {20.0f, 2},
-                                                   {12.0f, 0}, {5.0f, 1},  {8.0f, 1}};
+  HnswIndex index(
+      1, Metric::kL2,
+      HnswParams{
+          .m = 2, .max_degree = 2, .max_degree0 = 4, .ef_construction = 100, .selection = vsearch::Selection::kSimple});
+  const std::vector<std::pair<float, int>> inserts{{0.0f, 1}, {10.0f, 0}, {20.0f, 2}, {12.0f, 0}, {5.0f, 1}, {8.0f, 1}};
   for (const auto& [x, level] : inserts) index.add_with_level(index.size(), std::vector<float>{x}, level);
   return index;
 }
@@ -141,11 +142,10 @@ TEST(HnswSearch, ResultsAreSortedSizedAndUseUserIds) {
   HnswIndex index(4, Metric::kL2, HnswParams{.m = 4, .ef_construction = 20});
   const auto pts = random_points(50, 4, rng);
   for (std::size_t i = 0; i < pts.size(); ++i) index.add(1000 + i, pts[i]);  // user ids != node numbers
-  const auto r = index.search(pts[7], 5, 50);  // wide beam: exhaustive here
+  const auto r = index.search(pts[7], 5, 50);                                // wide beam: exhaustive here
   ASSERT_EQ(r.size(), 5u);
-  EXPECT_TRUE(std::is_sorted(r.begin(), r.end(), [](const SearchResult& a, const SearchResult& b) {
-    return a.distance < b.distance;
-  }));
+  EXPECT_TRUE(std::is_sorted(r.begin(), r.end(),
+                             [](const SearchResult& a, const SearchResult& b) { return a.distance < b.distance; }));
   EXPECT_EQ(r[0].id, 1007u);  // a stored vector finds itself first
   EXPECT_FLOAT_EQ(r[0].distance, 0.0f);
   EXPECT_EQ(index.search(pts[0], 100, 100).size(), 50u);  // k > n: everything

@@ -71,8 +71,8 @@ class LayeredGraph {
   std::size_t size() const { return levels_.size(); }
   int level(NodeId node) const { return levels_.at(node); }
   NodeId entry_point() const { return entry_point_; }  // kNoNode while empty
-  int max_level() const { return max_level_; }           // -1 while empty
-  std::size_t layer_size(int layer) const {              // nodes that exist on this layer
+  int max_level() const { return max_level_; }         // -1 while empty
+  std::size_t layer_size(int layer) const {            // nodes that exist on this layer
     return layer >= 0 && static_cast<std::size_t>(layer) < layer_sizes_.size()
                ? layer_sizes_[static_cast<std::size_t>(layer)]
                : 0;
@@ -112,7 +112,9 @@ class LayeredGraph {
     entry_point_ = node;
     max_level_ = max_level;
   }
-  void set_layer_size_for_testing(int layer, std::size_t size) { layer_sizes_.at(static_cast<std::size_t>(layer)) = size; }
+  void set_layer_size_for_testing(int layer, std::size_t size) {
+    layer_sizes_.at(static_cast<std::size_t>(layer)) = size;
+  }
 
   // Memory, counted from the containers (capacity, not size), for the bench and ADRs 0010 / 0015.
   struct Memory {

@@ -1,5 +1,3 @@
-#include "vsearch/vecs_io.hpp"
-
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -9,6 +7,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "vsearch/vecs_io.hpp"
 
 namespace fs = std::filesystem;
 using vsearch::FloatMatrix;
@@ -54,8 +54,8 @@ void expect_error_containing(F&& call, const std::string& part) {
 
 // The exact bytes from the format description: d = 3, then 1.0f, 2.0f, 3.0f, little-endian.
 TEST_F(VecsIo, ReadsTheDocumentedBytes) {
-  const auto p = write_bytes("one.fvecs", {0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3F,
-                                           0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x40, 0x40});
+  const auto p = write_bytes(
+      "one.fvecs", {0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x40, 0x40});
   const FloatMatrix m = vsearch::read_fvecs(p);
   ASSERT_EQ(m.rows, 1u);
   ASSERT_EQ(m.dim, 3u);
@@ -73,7 +73,7 @@ TEST_F(VecsIo, ReadsBytesThatTextModeWouldMangle) {
 
   ASSERT_EQ(m.rows, 2u);
   EXPECT_EQ(std::memcmp(m.values.data(), payload.data(), payload.size()), 0);  // row 0 bit-for-bit
-  EXPECT_EQ(m.values[2], 1.0f);  // row 1 still lines up
+  EXPECT_EQ(m.values[2], 1.0f);                                                // row 1 still lines up
   EXPECT_EQ(m.values[3], 2.0f);
 }
 
@@ -126,8 +126,8 @@ TEST_F(VecsIo, RejectsAMissingFile) {
 
 TEST_F(VecsIo, RejectsARowCutShort) {
   // Row 0 complete (d = 2), row 1 has d = 2 but only one value: a download that stopped early.
-  const auto p = write_bytes("cut.fvecs", {0x02, 0, 0, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0x3F,
-                                           0x02, 0, 0, 0, 0, 0, 0x80, 0x3F});
+  const auto p =
+      write_bytes("cut.fvecs", {0x02, 0, 0, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0x3F, 0x02, 0, 0, 0, 0, 0, 0x80, 0x3F});
   expect_error_containing([&] { vsearch::read_fvecs(p); }, "row 1: expected 8 bytes of values, got 4");
 }
 
@@ -137,8 +137,8 @@ TEST_F(VecsIo, RejectsAFileEndingInsideTheDimension) {
 }
 
 TEST_F(VecsIo, RejectsARowWithADifferentDimension) {
-  const auto p = write_bytes("mixed.fvecs", {0x01, 0, 0, 0, 0, 0, 0x80, 0x3F,
-                                             0x02, 0, 0, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0x3F});
+  const auto p =
+      write_bytes("mixed.fvecs", {0x01, 0, 0, 0, 0, 0, 0x80, 0x3F, 0x02, 0, 0, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0x3F});
   expect_error_containing([&] { vsearch::read_fvecs(p); }, "row 1: dimension 2, but row 0 has 1");
 }
 

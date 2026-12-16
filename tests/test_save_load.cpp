@@ -86,7 +86,7 @@ void expect_rejected(const std::string& bytes, const std::string& part) {
 }
 
 std::vector<std::vector<vsearch::SearchResult>> answers(const HnswIndex& index, std::size_t dim, std::size_t ef,
-                                                         std::vector<std::size_t>* distance_counts = nullptr) {
+                                                        std::vector<std::size_t>* distance_counts = nullptr) {
   const auto queries = random_vectors(100, dim, 99);
   std::vector<std::vector<vsearch::SearchResult>> all;
   for (std::size_t q = 0; q < 100; ++q) {
@@ -126,11 +126,13 @@ TEST(SaveLoad, HeaderBytesArePinned) {
   p.m = 4;
   HnswIndex index(3, Metric::kCosine, p);
   const std::string b = to_bytes(index);
+  // clang-format off: one row per field, as in the format table
   const unsigned char expected[] = {0x89, 'V', 'S', 'H', '\r', '\n', 0x1A, '\n',  // magic
                                     1, 0, 0, 0,                                    // version
                                     2, 0, 0, 0,                                    // metric: cosine
                                     3, 0, 0, 0, 0, 0, 0, 0,                        // dim
                                     4, 0, 0, 0, 0, 0, 0, 0};                       // m
+  // clang-format on
   ASSERT_GE(b.size(), sizeof expected);
   EXPECT_EQ(std::memcmp(b.data(), expected, sizeof expected), 0);
   EXPECT_EQ(b.size(), 96u + 8u);  // empty index: header and checksum only

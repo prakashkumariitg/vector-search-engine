@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <random>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -76,7 +76,7 @@ TEST(LevelGenerator, Seed42GivesTheSameLevelsOnEveryCompiler) {
 // U = 0 would give ln(0) = -infinity. It happens once in 2^53 draws, so sampling can't find it: test the
 // extremes of the bits -> U mapping directly.
 TEST(LevelGenerator, UIsNeverZeroAndAtMostOne) {
-  EXPECT_EQ(LevelGenerator::unit_from_bits(0), 1.0);                       // all-zero bits -> U = 1
+  EXPECT_EQ(LevelGenerator::unit_from_bits(0), 1.0);                        // all-zero bits -> U = 1
   EXPECT_EQ(LevelGenerator::unit_from_bits(~std::uint64_t{0}), 0x1.0p-53);  // all-one bits -> smallest U > 0
   const double worst = -std::log(LevelGenerator::unit_from_bits(~std::uint64_t{0})) / std::log(16.0);
   EXPECT_LT(worst, 14.0);  // the tallest level M = 16 can ever produce is 13

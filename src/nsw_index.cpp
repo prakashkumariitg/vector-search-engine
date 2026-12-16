@@ -11,8 +11,7 @@
 
 namespace vsearch {
 
-NswIndex::NswIndex(std::size_t dim, Metric metric, NswParams params)
-    : dim_(dim), metric_(metric), params_(params) {
+NswIndex::NswIndex(std::size_t dim, Metric metric, NswParams params) : dim_(dim), metric_(metric), params_(params) {
   if (params_.max_degree == 0) params_.max_degree = 2 * params_.m;
   if (dim == 0) throw std::invalid_argument("dimension must be at least 1");
   if (params_.m == 0) throw std::invalid_argument("m must be at least 1");
