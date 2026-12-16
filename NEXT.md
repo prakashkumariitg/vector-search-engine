@@ -1,10 +1,11 @@
 # Restart note
 
-- **Last state (16 Dec, buffer days done):** Gate B-MVP passed and re-run on the tidied commit (`5ba5fa7`: fresh
-  clone, 0 warnings, 128/128 with data, round trip identical, corrupt files rejected). Tidy: all C++ formatted
-  (limit 120) and checked in CI (clang-format 19.1.7 pinned); README example is `examples/quickstart.cpp`, run as a
-  test; superseded ADRs marked; weekly reviews for weeks 1-2 written.
-- **Next command:** `cmake --build build && ctest --test-dir build`; then January, gate B4 (31 Jan): pybind11 module
-  with zero-copy numpy, Python harness, recall-vs-QPS against hnswlib (matched settings), recall floor in CI.
-- **Open:** prefetching neighbour vectors; dedupe on insert; mmap loading / faster checksum (format v2); the
-  whole-process ~20% effect on 200k. Measure only via `run_results.py`. Run clang-format before committing.
+- **Last state (16 Dec, January session 1 done):** Python side lives in WSL2 Ubuntu (ADR 0018).
+  `scripts/setup_wsl.sh` verified: 0 warnings, 128/128, hnswlib 0.8.0 works; planted failures exit non-zero.
+- **Next (session 2, bindings):** in WSL, `cd ~/vector-search-engine && git pull && bash scripts/setup_wsl.sh`.
+  Then pybind11 module `vsearch`: `Index(dim, metric, m, ef_construction, seed)`, `add(ids, vectors)`,
+  `search(queries, k, ef) -> (ids int64 [nq,k], distances float32 [nq,k])`, ValueError on wrong dtype / shape;
+  CMake option `VSEARCH_BUILD_PYTHON`; pytest. Results must equal the C++ index's.
+- **From Windows:** call WSL with `wsl.exe -d Ubuntu --exec bash FILE` (`wsl.exe -- bash -c '...'` re-expands `$`).
+- **Open:** prefetching; dedupe on insert; mmap loading / faster checksum (format v2); the ~20% whole-process
+  effect on 200k. Measure via `run_results.py` only. Run clang-format before committing.

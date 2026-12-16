@@ -128,6 +128,11 @@ ctest --test-dir build --output-on-failure
 With sanitizers (GCC/Clang): add `-DVSEARCH_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug`. Tests that need SIFT-small are
 skipped when `data/` is absent (as in CI).
 
+**Python side** (bindings and the hnswlib comparison, in progress) runs in WSL2 Ubuntu
+([ADR 0018](docs/decisions/0018-python-side-in-wsl2.md)): inside WSL, `bash scripts/setup_wsl.sh` installs the build
+packages, clones into `~/vector-search-engine`, creates `.venv` from the pinned `python/requirements.txt`, and runs
+every test. It exits non-zero if any step fails.
+
 ## Design decisions
 
 Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exact search as ground truth (0002),

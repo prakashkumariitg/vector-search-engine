@@ -46,3 +46,15 @@ The C++ library, its Windows build and CI stay as they are. **Everything Python 
   packages, recorded here as an amendment.
 - If Visual Studio Build Tools is installed later, the module can also be built natively; that would be a new ADR,
   not an edit to this one.
+
+## Verified (16 Dec 2026)
+
+- `setup_wsl.sh` on a fresh WSL: GCC 15.2, CMake 4.2.3, Python 3.14.4 (suffix `.cpython-314-x86_64-linux-gnu.so`);
+  Release build with **0 warnings** under the project's `-Werror` flags; **128/128 tests** with SIFT-small; hnswlib
+  0.8.0 compiled and answers correctly (recall@10 1.0 on 2,000 random vectors at ef 50). Re-run: 9 s, every step
+  skipped.
+- Planted failures make it exit non-zero: a failing test (8), an impossible pin (1), a compile error (1).
+- **Calling WSL from Windows:** `wsl.exe -- bash -lc '...'` joins the arguments and runs them through a second shell,
+  which expands `$?` and other variables before the inner bash sees them. My first planted-failure check printed
+  "exit 0" for both failures because of this. Use `wsl.exe --exec bash script.sh` (no extra shell) or run commands
+  inside WSL.
