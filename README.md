@@ -7,7 +7,8 @@ against exact brute-force search.
 > ground truth; recall@k and a benchmark tool; graph beam search; a flat NSW graph index; **HNSW insert and
 > search** with heuristic neighbour selection; parameter sweeps; a graph invariant checker run after every build in
 > the tests; L2, inner product and cosine; edge cases (empty, k > n, duplicates, search between inserts).
-> CI on GCC, Clang (ASan + UBSan) and MSVC. Next: Gate B2 review.
+> CI on GCC, Clang (ASan + UBSan) and MSVC. **Gate B2 passed** (16 Dec): recall@10 0.965 at efSearch 16 on
+> SIFT-small. Next: flat memory layout, save and load.
 
 ## Results so far
 
@@ -21,12 +22,13 @@ Hardware: AMD Ryzen 7 7435HS, single thread, Release (GCC 14, -O3). SIFT-small: 
 | Flat NSW, SIFT-small (m = 16, efConstruction = 200, build 5.2 s) | see the table below; 0 of 10,000 nodes unreachable |
 | Random levels, M = 16, 1,000,000 draws | layers 1–4 hold 62,350 / 3,877 / 243 / 13 nodes (expected n/16^l: 62,500 / 3,906 / 244 / 15) |
 | HNSW insertion, SIFT-small (m = 16, efConstruction = 200) | build 4.7 s; layers 10,000 / 606 / 35 / 1; layer 1 splits into two islands (317 + 289) with simple neighbour selection: the paper's Fig. 2 problem, fixed by the heuristic later |
+| **HNSW, Gate B2** (fresh clone; M = 16, efC = 200, heuristic; build 4.0 s; all invariants hold) | recall@10 **0.965 at ef 16**, 0.980 at ef 20 (13,000 QPS, 302 distances/query vs brute force's 10,000), 0.996 at ef 40. ADR 0014 |
 | Why that slow | one float accumulator: each add waits for the last. 4 accumulators: 3.4× faster (scratch test). SIMD comes at gate B5 |
 
 ## Plan
 
 1. ~~**Brute-force exact search**~~ (done): the ground truth every result is checked against.
-2. **HNSW insert and search**: layered graph, neighbour selection heuristic, `M` / `ef_construction` / `ef_search`.
+2. ~~**HNSW insert and search**~~ (done, Gate B2): layered graph, neighbour selection heuristic, `M` / `ef_construction` / `ef_search`.
 3. **Recall@10 vs brute force** on SIFT1M, plus queries per second and build time; recall vs speed curves.
 4. **Speed**: SIMD distances, memory layout, concurrent search.
 5. **Integration (later):** a small service behind the AI agent's `VectorIndex` interface, in place of pgvector.
