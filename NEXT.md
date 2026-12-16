@@ -1,11 +1,10 @@
 # Restart note
 
-- **Last state (16 Dec, Day 18 done): Gate B-MVP passed** from a fresh clone of `0497e87` (0 warnings, 127/127 with
-  data, CI green, save/load round trip identical, corrupt files rejected). Both speed items re-measured pinned:
-  visited table 1.9-2.0x (held); flat layout +7-8% on 200k (Day 15's +20% corrected). HNSW rows now timed over
-  101 passes. Retrospective in `docs/retrospective-b-mvp.md`.
-- **Next command:** `cmake --build build && ctest --test-dir build`; then the buffer days (1-3 Jan) and January's
-  gate B4: pybind11 module, Python harness, recall-vs-QPS against hnswlib with matched settings.
+- **Last state (16 Dec, buffer days done):** Gate B-MVP passed and re-run on the tidied commit (`5ba5fa7`: fresh
+  clone, 0 warnings, 128/128 with data, round trip identical, corrupt files rejected). Tidy: all C++ formatted
+  (limit 120) and checked in CI (clang-format 19.1.7 pinned); README example is `examples/quickstart.cpp`, run as a
+  test; superseded ADRs marked; weekly reviews for weeks 1-2 written.
+- **Next command:** `cmake --build build && ctest --test-dir build`; then January, gate B4 (31 Jan): pybind11 module
+  with zero-copy numpy, Python harness, recall-vs-QPS against hnswlib (matched settings), recall floor in CI.
 - **Open:** prefetching neighbour vectors; dedupe on insert; mmap loading / faster checksum (format v2); the
-  whole-process ~20% effect on 200k; absolute QPS drifts +-20% between sessions (compare within one interleaved
-  run). Measure only via `run_results.py` (pinned, interleaved, load sampled).
+  whole-process ~20% effect on 200k. Measure only via `run_results.py`. Run clang-format before committing.

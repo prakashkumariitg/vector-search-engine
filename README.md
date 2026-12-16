@@ -1,12 +1,14 @@
 # Vector search engine (HNSW, C++)
 
+[![ci](https://github.com/prakashkumariitg/vector-search-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/prakashkumariitg/vector-search-engine/actions/workflows/ci.yml)
+
 An approximate nearest-neighbour search library in C++20, written from scratch around an HNSW graph index (Malkov
 & Yashunin, 2016) and checked against exact brute-force search at every step.
 
 > **Status (v0; Gate B-MVP passed, Day 18 of the plan):** HNSW insert and search with the paper's neighbour-selection heuristic; L2,
 > inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that rejects corrupt
-> files; a graph invariant checker run after every build and every load. 127 tests; CI on GCC, Clang (ASan +
-> UBSan) and MSVC. Next: SIFT-1M, SIMD distances and a comparison with hnswlib (see Known limits).
+> files; a graph invariant checker run after every build and every load. 128 tests; CI on GCC, Clang (ASan +
+> UBSan) and MSVC, plus a clang-format check. Next: SIFT-1M, SIMD distances and a comparison with hnswlib (see Known limits).
 
 ## How a search works
 
