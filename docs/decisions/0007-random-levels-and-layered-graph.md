@@ -1,6 +1,7 @@
 # 7. Random levels (mL = 1/ln M) and the layered link structure
 
-Date: 19 Dec 2026 (done 14 Dec) · Status: accepted
+Date: 19 Dec 2026 (done 14 Dec) · Status: accepted; **the link storage layout (node → layer → links) is superseded
+by ADR 0015** (flat slots). Levels, caps and the entry-point rule stand.
 
 ## Context
 

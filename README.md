@@ -86,15 +86,17 @@ day-by-day measurements: [docs/results.md](docs/results.md); ADR 0017.
 
 ## Usage
 
+From [`examples/quickstart.cpp`](examples/quickstart.cpp), which CI compiles and runs as a test:
+
 ```cpp
 #include "vsearch/hnsw_index.hpp"
 
-vsearch::HnswIndex index(/*dim=*/128, vsearch::Metric::kL2, {.m = 16, .ef_construction = 200});
-index.add(/*id=*/42, vector);                      // std::span<const float> of length 128
+vsearch::HnswIndex index(/*dim=*/kDim, vsearch::Metric::kL2, {.m = 16, .ef_construction = 200});
+for (vsearch::VectorId id = 0; id < 1000; ++id) index.add(id, random_vector());
 auto hits = index.search(query, /*k=*/10, /*ef=*/40);  // closest first: hits[i].id, hits[i].distance
 
-index.save("vectors.idx");                         // writes a .tmp file, then renames it over the target
-auto loaded = vsearch::HnswIndex::load("vectors.idx");  // throws vsearch::FormatError on a damaged file
+index.save(path);                              // writes a .tmp file, then renames it over the target
+auto loaded = vsearch::HnswIndex::load(path);  // throws vsearch::FormatError on a damaged file
 ```
 
 Smaller `distance` is always closer: squared L2, the negated inner product, or 1 − cosine. `BruteForceIndex` has
@@ -139,6 +141,7 @@ design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), 
 | `src/` | Implementation |
 | `tests/` | GoogleTest tests |
 | `tools/bench.cpp` | The benchmark |
+| `examples/quickstart.cpp` | The README's usage example, run as a test |
 | `scripts/` | Dataset download and generation, the results runner |
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md` | Full results, method and day-by-day measurements |

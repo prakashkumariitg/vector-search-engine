@@ -45,6 +45,10 @@ target_link_libraries(vsearch PRIVATE vsearch_warnings)
 add_executable(vsearch_bench tools/bench.cpp)
 target_link_libraries(vsearch_bench PRIVATE vsearch vsearch_warnings)
 
+# The README's usage example, built and run as a test so the README can't drift from the API.
+add_executable(vsearch_quickstart examples/quickstart.cpp)
+target_link_libraries(vsearch_quickstart PRIVATE vsearch vsearch_warnings)
+
 if(VSEARCH_BUILD_TESTS)
   include(FetchContent)
   FetchContent_Declare(googletest
@@ -76,4 +80,5 @@ if(VSEARCH_BUILD_TESTS)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
   include(GoogleTest)
   gtest_discover_tests(vsearch_tests)
+  add_test(NAME Examples.Quickstart COMMAND vsearch_quickstart)
 endif()

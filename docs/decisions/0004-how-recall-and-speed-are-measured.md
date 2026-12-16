@@ -1,6 +1,7 @@
 # 4. How recall and speed are measured
 
-Date: 16 Dec 2026 (done 14 Dec) · Status: accepted
+Date: 16 Dec 2026 (done 14 Dec) · Status: accepted; **speed method extended by ADR 0017** (3 separate runs,
+pinned to one CPU, interleaved, 101 timed passes for HNSW rows). The recall definition stands.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 15. Flat link layout: a fixed slot per list
 
-Date: 28 Dec 2026 (done 16 Dec) · Status: accepted
+Date: 28 Dec 2026 (done 16 Dec) · Status: accepted; **speed gain corrected at Gate B-MVP** to ≈ +7–8% (see the end).
 
 ## Context
 

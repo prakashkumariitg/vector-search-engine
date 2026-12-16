@@ -1,6 +1,7 @@
 # 10. Epoch-marked visited table, exact link capacities, and the first parameter sweep
 
-Date: 23 Dec 2026 (done 14 Dec) · Status: accepted
+Date: 23 Dec 2026 (done 14 Dec) · Status: accepted; **per-list link allocation is superseded by ADR 0015** (flat
+slots). The visited table stands; its 1.8× speed-up was re-measured at Gate B-MVP: 1.95× pinned.
 
 ## Context
 

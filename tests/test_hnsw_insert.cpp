@@ -88,8 +88,9 @@ TEST(HnswInsert, KeepsItsStructureOnRandomData) {
   }
   std::cout << "\n";
   EXPECT_LE(report.unreachable_per_layer[0], g.size() / 100);
-  // Upper layers orphan more (cap M instead of 2M): 22 of 259 on layer 1 here. Reported, not yet required;
-  // re-measured after the heuristic (Day 11). An orphan on layer 1 is still on layer 0, so it can be found.
+  // Upper layers (cap M instead of 2M) are reported, not required: with simple selection 22 of 259 layer-1 nodes
+  // were unreachable here; with the heuristic (the default since Day 11) 1 of 259, and 1 of 46 on layer 2. An
+  // orphan on an upper layer is still on layer 0, so it can be found.
 }
 
 // How good are the links? For each node: of its M closest layer-0 links, the share that are among its true M
