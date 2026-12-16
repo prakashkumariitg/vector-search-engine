@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "vsearch/brute_force_index.hpp"
@@ -101,6 +102,47 @@ Options parse(int argc, char** argv) {
   return o;
 }
 
+// What built this binary, printed with every run so a saved output says how its numbers were made (ADR 0017).
+// Returns false for builds whose timings mean nothing (asserts on, unoptimised, or sanitizers).
+bool print_environment() {
+#if defined(__clang__)
+  const std::string compiler = std::string("Clang ") + __clang_version__;
+#elif defined(__GNUC__)
+  const std::string compiler = std::string("GCC ") + __VERSION__;
+#elif defined(_MSC_VER)
+  const std::string compiler = "MSVC " + std::to_string(_MSC_VER);
+#else
+  const std::string compiler = "unknown compiler";
+#endif
+  bool timing_ok = true;
+  std::string build;
+#ifdef NDEBUG
+  build = "NDEBUG";
+#else
+  build = "asserts ON";
+  timing_ok = false;
+#endif
+#if defined(__GNUC__) && !defined(__OPTIMIZE__)
+  build += ", NOT optimised";
+  timing_ok = false;
+#elif defined(__OPTIMIZE__)
+  build += ", optimised";
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+  build += ", ASan ON";
+  timing_ok = false;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+  build += ", ASan ON";
+  timing_ok = false;
+#endif
+#endif
+  std::printf("env       %s; %s; %zu-bit; %u logical CPUs usable by this process; searches run on 1 thread\n", compiler.c_str(),
+              build.c_str(), sizeof(void*) * 8, std::thread::hardware_concurrency());
+  if (!timing_ok) std::fprintf(stderr, "WARNING: not a Release build: timings below are not representative\n");
+  return timing_ok;
+}
+
 double seconds_since(Clock::time_point start) {
   return std::chrono::duration<double>(Clock::now() - start).count();
 }
@@ -109,6 +151,7 @@ double seconds_since(Clock::time_point start) {
 
 int main(int argc, char** argv) try {
   const Options opt = parse(argc, argv);
+  print_environment();
   const auto base = vsearch::read_fvecs(opt.prefix + "_base.fvecs");
   const auto queries = vsearch::read_fvecs(opt.prefix + "_query.fvecs");
   const auto truth = vsearch::read_ivecs(opt.prefix + "_groundtruth.ivecs");

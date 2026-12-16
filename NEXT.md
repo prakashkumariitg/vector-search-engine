@@ -1,11 +1,11 @@
 # Restart note
 
-- **Last state (16 Dec, Day 16 done):** binary save / load (format v1: magic, version, little-endian fixed-width
-  fields, FNV-1a checksum; atomic save via .tmp + rename). Every load checks sizes before allocating, then all 8
-  invariant rules; rule 8 finally tested (duplicate id in a file). Load 0.45 s vs build 138 s on the 200k set.
-  Checker rule 3 now sorts a reused copy (was a hash set per list: half the load time). 127 tests.
-- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 17: results write-up (hardware,
-  build type, settings, repeats and spread), README v0 results table, then Day 18 B-MVP gate.
-- **Open:** prefetching neighbour vectors; dedupe on insert (duplicate islands); faster checksum or mmap loading
-  (format v2). For memory-bound timing, use `scripts/make_clustered.py` and alternate binaries on a quiet machine;
-  `vsearch_bench --save-index` / `--load-index` skip the 138 s 200k build.
+- **Last state (16 Dec, Day 17 done):** README v0 (diagram, headline table with method, reproduce, known limits,
+  how it's checked); full tables and method in `docs/results.md`; `scripts/run_results.py` runs every row 3 times
+  as separate processes, interleaved, pinned to one CPU, load sampled. Headline: SIFT-small recall 0.980 at
+  14,738 QPS (21× brute force); 200k recall 0.987 at 6,306 QPS (185×). Bench prints its build environment.
+- **Next command:** `cmake --build build && ctest --test-dir build`, then Day 18: the B-MVP gate from a fresh clone
+  (PLAN.md gate list) and the retrospective.
+- **Open:** prefetching neighbour vectors; dedupe on insert; mmap loading / faster checksum (format v2); the one
+  200k run ~20% faster at everything (page placement?). Measure only on a quiet machine, pinned
+  (`run_results.py` does both); `--save-index` / `--load-index` skip the 150 s 200k build.
