@@ -78,9 +78,13 @@ class Index {
 
   // Adds rows with the given ids, in order. Checks the whole batch first: shapes, ids (integers in [0, 2^63), unique
   // in the batch, not already present), finite values, and no all-zero row for cosine.
-  void add(const py::array& ids_in, const py::array& vectors) {
+  // `ids` may be any array-like (a list, a range): pybind11 3 does not convert a list to a py::array argument, so
+  // it is taken as an object and converted here. Vectors stay strict (float32, C-contiguous), so they are never copied.
+  void add(const py::object& ids_obj, const py::array& vectors) {
     const Rows rows = checked_rows(vectors, index_.dim(), "vectors");
     last_input_.store(reinterpret_cast<std::uintptr_t>(rows.data));
+    const py::array ids_in = py::array::ensure(ids_obj);
+    if (!ids_in) throw py::value_error("ids must be an array of integers");
     const std::vector<vsearch::VectorId> ids = checked_ids(ids_in, rows.count);
     for (std::size_t i = 0; i < rows.count; ++i) {
       double norm2 = 0.0;
