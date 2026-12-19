@@ -163,7 +163,9 @@ def test_adds_during_searches_build_the_same_graph():
     base = random(6000, 13)
     queries = random(200, 14)
     sequential = vsearch.Index(DIM, m=12, ef_construction=100, seed=9)
+    start_time = time.perf_counter()
     sequential.add(np.arange(len(base)), base)
+    alone = time.perf_counter() - start_time
 
     index = vsearch.Index(DIM, m=12, ef_construction=100, seed=9)
     index.add(np.arange(1000), base[:1000])
@@ -179,13 +181,18 @@ def test_adds_during_searches_build_the_same_graph():
     searchers = [threading.Thread(target=searcher) for _ in range(3)]
     for t in searchers:
         t.start()
+    start_time = time.perf_counter()
     for start in range(1000, len(base), 500):  # one writer, same order as the sequential build
         index.add(np.arange(start, start + 500), base[start : start + 500])
+    with_searchers = time.perf_counter() - start_time
     stop.set()
     for t in searchers:
         t.join()
     assert not errors
     assert len(index) == len(base)
+    # Writer starvation: without the turnstile the adds waited 189 s here (1 s alone). Searches may slow them
+    # down, but only by the time each batch waits for running searches to finish.
+    assert with_searchers < 10 * alone + 2.0, f"adds took {with_searchers:.1f} s with searchers, {alone:.1f} s alone"
     # Same rows, same order, same seed: the graph must be the one built without any concurrent searches.
     a = index.search(queries, k=10, ef=40)
     b = sequential.search(queries, k=10, ef=40)

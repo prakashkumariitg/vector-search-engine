@@ -10,6 +10,11 @@
 // C++ runs, so other Python threads keep going. That removes the GIL's protection, so a reader-writer lock takes
 // its place: any number of searches at once (search is const, its visited table thread_local), add alone. Order:
 // release the GIL, then lock; nothing under the lock needs the GIL, so the two can't deadlock.
+//
+// Writers go first (turnstile): glibc's shared_mutex lets new readers in while a writer waits, so steady searches
+// from a few threads kept an add waiting for minutes (found in session 3: 189 s for an add that takes 1 s alone).
+// A writer holds turnstile_ while it waits for the lock; a reader passes through turnstile_ (lock, unlock) before
+// taking its shared lock, so readers that arrive after a waiting writer queue behind it.
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
@@ -99,6 +104,7 @@ class Index {
     }
 
     py::gil_scoped_release release;  // no Python API from here on; `vectors` keeps the buffer alive
+    std::unique_lock turn(turnstile_);  // readers arriving from now on wait
     std::unique_lock lock(mutex_);
     // Checked under the lock: checked before it, two threads could both pass and the second fail mid-batch.
     for (const vsearch::VectorId id : ids) {
@@ -121,7 +127,7 @@ class Index {
     float* dist_out = distances.mutable_data();
     {
       py::gil_scoped_release release;  // no Python API in this block
-      std::shared_lock lock(mutex_);
+      std::shared_lock lock = read_lock();
       for (std::size_t q = 0; q < rows.count; ++q) {
         const auto hits = index_.search(rows.row(q), k, ef);
         for (std::size_t j = 0; j < k; ++j) {
@@ -135,7 +141,7 @@ class Index {
   }
 
   std::size_t size() const {
-    std::shared_lock lock(mutex_);  // an add may be running in another thread
+    std::shared_lock lock = read_lock();  // an add may be running in another thread
     return index_.size();
   }
   std::uintptr_t last_input_address() const { return last_input_.load(); }
@@ -150,6 +156,12 @@ class Index {
   }
 
  private:
+  // Waits behind any writer that is already waiting (see the turnstile note at the top), then shares the lock.
+  std::shared_lock<std::shared_mutex> read_lock() const {
+    { std::lock_guard pass(turnstile_); }
+    return std::shared_lock(mutex_);
+  }
+
   std::vector<vsearch::VectorId> checked_ids(const py::array& ids_in, std::size_t count) const {
     const char kind = ids_in.dtype().kind();
     if (kind != 'i' && kind != 'u') {
@@ -191,6 +203,7 @@ class Index {
   std::string metric_;
   vsearch::HnswIndex index_;
   mutable std::shared_mutex mutex_;                    // searches shared, add exclusive
+  mutable std::mutex turnstile_;                       // a waiting add holds it, so new searches queue behind
   mutable std::atomic<std::uintptr_t> last_input_{0};  // test hook: where C++ read the last input
 };
 
