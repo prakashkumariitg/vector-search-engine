@@ -9,6 +9,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(VSEARCH_BUILD_TESTS "Build the tests" ON)
 option(VSEARCH_SANITIZE "Build with AddressSanitizer and UBSan (GCC/Clang)" OFF)
 option(VSEARCH_WERROR "Treat warnings as errors" ON)
+option(VSEARCH_BUILD_PYTHON "Build the Python module (pybind11; see ADR 0018 for where it runs)" OFF)
+
+# The static library is linked into the Python module, a shared library, so its code must be position-independent.
+if(VSEARCH_BUILD_PYTHON)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 
 add_library(vsearch_warnings INTERFACE)
 if(MSVC)
@@ -44,6 +50,24 @@ target_link_libraries(vsearch PRIVATE vsearch_warnings)
 
 add_executable(vsearch_bench tools/bench.cpp)
 target_link_libraries(vsearch_bench PRIVATE vsearch vsearch_warnings)
+
+if(VSEARCH_BUILD_PYTHON)
+  include(FetchContent)
+  set(PYBIND11_FINDPYTHON ON)  # use CMake's FindPython: pass -DPython_EXECUTABLE=.venv/bin/python
+  FetchContent_Declare(pybind11
+    GIT_REPOSITORY https://github.com/pybind/pybind11.git
+    GIT_TAG v3.1.0
+    GIT_SHALLOW TRUE
+    SYSTEM)  # its headers don't trip our -Werror warnings
+  FetchContent_MakeAvailable(pybind11)
+  pybind11_add_module(vsearch_python python/src/vsearch_module.cpp)
+  set_target_properties(vsearch_python PROPERTIES OUTPUT_NAME vsearch)  # import vsearch
+  target_link_libraries(vsearch_python PRIVATE vsearch vsearch_warnings)
+
+  # The C++ answers the Python tests compare with, exactly.
+  add_executable(vsearch_reference tools/reference_search.cpp)
+  target_link_libraries(vsearch_reference PRIVATE vsearch vsearch_warnings)
+endif()
 
 # The README's usage example, built and run as a test so the README can't drift from the API.
 add_executable(vsearch_quickstart examples/quickstart.cpp)

@@ -1,0 +1,11 @@
+# Python side (ADR 0018). For now this only configures pytest; the module is built by CMake with
+# -DVSEARCH_BUILD_PYTHON=ON (scripts/setup_wsl.sh does it). A pip-installable package can come later.
+[project]
+name = "vsearch"
+version = "0.1.0"
+description = "HNSW approximate nearest-neighbour search in C++20, measured against brute force"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["python/tests"]
+addopts = "-ra"

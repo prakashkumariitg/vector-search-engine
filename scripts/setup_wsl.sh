@@ -7,7 +7,8 @@
 # 2. Clones the Windows repo into ~/vector-search-engine (the Linux file system: builds on /mnt/c are several
 #    times slower). Its origin is the Windows repo, so: commit on Windows, `git pull` here; push from Windows.
 # 3. Creates .venv in the clone with the pinned packages from python/requirements.txt.
-# 4. Downloads SIFT-small (SHA-256 checked), builds Release with Ninja, runs every test.
+# 4. Downloads SIFT-small (SHA-256 checked), builds Release with Ninja (C++ and the Python module), runs every
+#    C++ test and the Python tests.
 # Safe to re-run: each step skips what is already done.
 set -euo pipefail
 
@@ -44,11 +45,13 @@ step "data"
 "$CLONE/scripts/download_siftsmall.sh"
 
 step "build and test"
-cmake -S "$CLONE" -B "$CLONE/build" -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
+cmake -S "$CLONE" -B "$CLONE/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DVSEARCH_BUILD_PYTHON=ON \
+  -DPython_EXECUTABLE="$CLONE/.venv/bin/python" > /dev/null
 cmake --build "$CLONE/build" 2>&1 | tee "$CLONE/build/build.log" | tail -1
 warnings=$(grep -ci "warning" "$CLONE/build/build.log" || true)
 echo "compiler warnings: $warnings"
 ctest --test-dir "$CLONE/build" --output-on-failure | tail -3
+(cd "$CLONE" && .venv/bin/python -m pytest -q | tail -3)
 
 step "environment"
 echo "$(. /etc/os-release && echo "$PRETTY_NAME"); kernel $(uname -r); $(g++ --version | head -1); $(cmake --version | head -1)"
