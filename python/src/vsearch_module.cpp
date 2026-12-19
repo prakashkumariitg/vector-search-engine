@@ -4,15 +4,25 @@
 // Input rule: vectors must be float32, C-contiguous and 2-D with `dim` columns. Anything else raises ValueError
 // with the fix in the message, instead of being converted silently (a hidden copy, or float64 bytes read as
 // floats). A batch is checked whole before any row is added, so a bad row leaves the index unchanged.
+//
+// Zero-copy and threads (session 3): inputs are read in place (the address C++ uses is exposed to the tests as
+// _last_input_address); results are numpy-owned arrays filled in place. add and search release the GIL while the
+// C++ runs, so other Python threads keep going. That removes the GIL's protection, so a reader-writer lock takes
+// its place: any number of searches at once (search is const, its visited table thread_local), add alone. Order:
+// release the GIL, then lock; nothing under the lock needs the GIL, so the two can't deadlock.
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <mutex>
+#include <shared_mutex>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -70,6 +80,7 @@ class Index {
   // in the batch, not already present), finite values, and no all-zero row for cosine.
   void add(const py::array& ids_in, const py::array& vectors) {
     const Rows rows = checked_rows(vectors, index_.dim(), "vectors");
+    last_input_.store(reinterpret_cast<std::uintptr_t>(rows.data));
     const std::vector<vsearch::VectorId> ids = checked_ids(ids_in, rows.count);
     for (std::size_t i = 0; i < rows.count; ++i) {
       double norm2 = 0.0;
@@ -82,6 +93,13 @@ class Index {
         throw py::value_error("vectors row " + std::to_string(i) + " is all zeros: cosine needs a direction");
       }
     }
+
+    py::gil_scoped_release release;  // no Python API from here on; `vectors` keeps the buffer alive
+    std::unique_lock lock(mutex_);
+    // Checked under the lock: checked before it, two threads could both pass and the second fail mid-batch.
+    for (const vsearch::VectorId id : ids) {
+      if (index_.contains(id)) throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
+    }
     index_.reserve(index_.size() + rows.count);
     for (std::size_t i = 0; i < rows.count; ++i) index_.add(ids[i], rows.row(i));
   }
@@ -91,24 +109,32 @@ class Index {
   py::tuple search(const py::array& queries, std::size_t k, std::size_t ef) const {
     if (k == 0) throw py::value_error("k must be at least 1");
     const Rows rows = checked_rows(queries, index_.dim(), "queries");
-    const auto nq = static_cast<py::ssize_t>(rows.count);
-    const auto kk = static_cast<py::ssize_t>(k);
-    py::array_t<std::int64_t> ids({nq, kk});
-    py::array_t<float> distances({nq, kk});
-    auto id_out = ids.mutable_unchecked<2>();
-    auto dist_out = distances.mutable_unchecked<2>();
-    for (py::ssize_t q = 0; q < nq; ++q) {
-      const auto hits = index_.search(rows.row(static_cast<std::size_t>(q)), k, ef);
-      for (py::ssize_t j = 0; j < kk; ++j) {
-        const bool found = static_cast<std::size_t>(j) < hits.size();
-        id_out(q, j) = found ? static_cast<std::int64_t>(hits[static_cast<std::size_t>(j)].id) : -1;
-        dist_out(q, j) = found ? hits[static_cast<std::size_t>(j)].distance : std::numeric_limits<float>::infinity();
+    last_input_.store(reinterpret_cast<std::uintptr_t>(rows.data));
+    // numpy allocates and owns the results; C++ writes straight into them.
+    py::array_t<std::int64_t> ids({static_cast<py::ssize_t>(rows.count), static_cast<py::ssize_t>(k)});
+    py::array_t<float> distances({static_cast<py::ssize_t>(rows.count), static_cast<py::ssize_t>(k)});
+    std::int64_t* id_out = ids.mutable_data();
+    float* dist_out = distances.mutable_data();
+    {
+      py::gil_scoped_release release;  // no Python API in this block
+      std::shared_lock lock(mutex_);
+      for (std::size_t q = 0; q < rows.count; ++q) {
+        const auto hits = index_.search(rows.row(q), k, ef);
+        for (std::size_t j = 0; j < k; ++j) {
+          const bool found = j < hits.size();
+          id_out[q * k + j] = found ? static_cast<std::int64_t>(hits[j].id) : -1;
+          dist_out[q * k + j] = found ? hits[j].distance : std::numeric_limits<float>::infinity();
+        }
       }
     }
     return py::make_tuple(ids, distances);
   }
 
-  std::size_t size() const { return index_.size(); }
+  std::size_t size() const {
+    std::shared_lock lock(mutex_);  // an add may be running in another thread
+    return index_.size();
+  }
+  std::uintptr_t last_input_address() const { return last_input_.load(); }
   std::size_t dim() const { return index_.dim(); }
   const std::string& metric() const { return metric_; }
   std::size_t m() const { return index_.params().m; }
@@ -130,7 +156,10 @@ class Index {
     }
     std::vector<vsearch::VectorId> ids(count);
     if (kind == 'u') {
-      const auto u = py::array_t<std::uint64_t, py::array::forcecast>::ensure(ids_in).unchecked<1>();
+      // Named, so the converted array outlives the view: ensure() may return a new (converted) array, and a view
+      // into a temporary would read freed memory (a session 2 bug, found in session 3).
+      const auto converted = py::array_t<std::uint64_t, py::array::forcecast>::ensure(ids_in);
+      const auto u = converted.unchecked<1>();
       for (std::size_t i = 0; i < count; ++i) {
         const std::uint64_t v = u(static_cast<py::ssize_t>(i));
         if (v > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
@@ -139,7 +168,8 @@ class Index {
         ids[i] = v;
       }
     } else {
-      const auto s = py::array_t<std::int64_t, py::array::forcecast>::ensure(ids_in).unchecked<1>();
+      const auto converted = py::array_t<std::int64_t, py::array::forcecast>::ensure(ids_in);
+      const auto s = converted.unchecked<1>();
       for (std::size_t i = 0; i < count; ++i) {
         const std::int64_t v = s(static_cast<py::ssize_t>(i));
         if (v < 0) throw py::value_error("ids must be >= 0, got " + std::to_string(v));
@@ -151,14 +181,13 @@ class Index {
     if (const auto dup = std::adjacent_find(sorted.begin(), sorted.end()); dup != sorted.end()) {
       throw py::value_error("id " + std::to_string(*dup) + " appears twice in this batch");
     }
-    for (const vsearch::VectorId id : ids) {
-      if (index_.contains(id)) throw py::value_error("id " + std::to_string(id) + " is already in the index");
-    }
     return ids;
   }
 
   std::string metric_;
   vsearch::HnswIndex index_;
+  mutable std::shared_mutex mutex_;                    // searches shared, add exclusive
+  mutable std::atomic<std::uintptr_t> last_input_{0};  // test hook: where C++ read the last input
 };
 
 }  // namespace
@@ -177,5 +206,7 @@ PYBIND11_MODULE(vsearch, m) {
       .def_property_readonly("dim", &Index::dim)
       .def_property_readonly("metric", &Index::metric)
       .def_property_readonly("m", &Index::m)
-      .def_property_readonly("ef_construction", &Index::ef_construction);
+      .def_property_readonly("ef_construction", &Index::ef_construction)
+      .def_property_readonly("_last_input_address", &Index::last_input_address,
+                             "Test hook: the address C++ read the last add / search input from (zero-copy proof).");
 }
