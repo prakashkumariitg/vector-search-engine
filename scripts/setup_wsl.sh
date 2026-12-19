@@ -9,7 +9,7 @@
 # 3. Creates .venv in the clone with the pinned packages from python/requirements.txt.
 # 4. Downloads SIFT-small (SHA-256 checked), builds Release with Ninja (C++ and the Python module), runs every
 #    C++ test and the Python tests.
-# Safe to re-run: each step skips what is already done.
+# Safe to re-run: each step skips what is already done. If the pull changes this script, it restarts itself.
 set -euo pipefail
 
 REPO_WIN="${1:-/mnt/c/dev/cv-projects/3-vector-search-engine}"

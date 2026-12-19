@@ -1,11 +1,10 @@
 # Restart note
 
-- **Last state (16 Dec, January session 1 done):** Python side lives in WSL2 Ubuntu (ADR 0018).
-  `scripts/setup_wsl.sh` verified: 0 warnings, 128/128, hnswlib 0.8.0 works; planted failures exit non-zero.
-- **Next (session 2, bindings):** in WSL, `cd ~/vector-search-engine && git pull && bash scripts/setup_wsl.sh`.
-  Then pybind11 module `vsearch`: `Index(dim, metric, m, ef_construction, seed)`, `add(ids, vectors)`,
-  `search(queries, k, ef) -> (ids int64 [nq,k], distances float32 [nq,k])`, ValueError on wrong dtype / shape;
-  CMake option `VSEARCH_BUILD_PYTHON`; pytest. Results must equal the C++ index's.
-- **From Windows:** call WSL with `wsl.exe -d Ubuntu --exec bash FILE` (`wsl.exe -- bash -c '...'` re-expands `$`).
+- **Last state (19 Dec, January session 2 done):** Python module `vsearch` (pybind11 3.1.0, ADR 0019) built in WSL
+  with `-DVSEARCH_BUILD_PYTHON=ON`: 24 pytest tests, bit-for-bit equal to `tools/reference_search.cpp`; 9 planted
+  binding bugs caught. C++: 128 tests.
+- **Next (session 3, zero-copy):** in WSL, `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`. Then prove no
+  copy (address C++ sees == `arr.ctypes.data`), `py::gil_scoped_release` in add / search, results owned by numpy.
+- **From Windows:** `wsl.exe -d Ubuntu --exec bash FILE` (`wsl.exe -- bash -c` re-expands `$`).
 - **Open:** prefetching; dedupe on insert; mmap loading / faster checksum (format v2); the ~20% whole-process
   effect on 200k. Measure via `run_results.py` only. Run clang-format before committing.

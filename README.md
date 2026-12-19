@@ -128,10 +128,22 @@ ctest --test-dir build --output-on-failure
 With sanitizers (GCC/Clang): add `-DVSEARCH_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug`. Tests that need SIFT-small are
 skipped when `data/` is absent (as in CI).
 
-**Python side** (bindings and the hnswlib comparison, in progress) runs in WSL2 Ubuntu
-([ADR 0018](docs/decisions/0018-python-side-in-wsl2.md)): inside WSL, `bash scripts/setup_wsl.sh` installs the build
-packages, clones into `~/vector-search-engine`, creates `.venv` from the pinned `python/requirements.txt`, and runs
-every test. It exits non-zero if any step fails.
+**Python side** runs in WSL2 Ubuntu ([ADR 0018](docs/decisions/0018-python-side-in-wsl2.md)): inside WSL,
+`bash scripts/setup_wsl.sh` installs the build packages, clones into `~/vector-search-engine`, creates `.venv` from
+the pinned `python/requirements.txt`, builds the C++ library and the Python module, and runs every C++ and Python
+test. It exits non-zero if any step fails.
+
+```python
+import numpy as np, vsearch                      # build/ on sys.path; the hnswlib comparison is in progress
+
+index = vsearch.Index(dim=128, metric="l2", m=16, ef_construction=200)
+index.add(np.arange(len(base)), base)            # base: float32, C-contiguous, shape (n, 128)
+ids, distances = index.search(queries, k=10, ef=40)  # int64 / float32, shape (nq, 10), closest first
+```
+
+Inputs must be float32 and C-contiguous, or `ValueError` says how to fix them; a batch is checked whole before
+anything is added; results are padded with id −1 / distance inf when the index has fewer than k vectors. The Python
+answers are tested bit-for-bit equal to the C++ index's ([ADR 0019](docs/decisions/0019-python-api-contract.md)).
 
 ## Design decisions
 
@@ -149,6 +161,7 @@ design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), 
 | `tests/` | GoogleTest tests |
 | `tools/bench.cpp` | The benchmark |
 | `examples/quickstart.cpp` | The README's usage example, run as a test |
+| `python/` | The Python module (pybind11) and its tests; `tools/reference_search.cpp` gives the C++ answers they must equal |
 | `scripts/` | Dataset download and generation, the results runner |
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md` | Full results, method and day-by-day measurements |
