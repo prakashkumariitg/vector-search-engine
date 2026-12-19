@@ -103,7 +103,7 @@ class Index {
       }
     }
 
-    py::gil_scoped_release release;  // no Python API from here on; `vectors` keeps the buffer alive
+    py::gil_scoped_release release;     // no Python API from here on; `vectors` keeps the buffer alive
     std::unique_lock turn(turnstile_);  // readers arriving from now on wait
     std::unique_lock lock(mutex_);
     // Checked under the lock: checked before it, two threads could both pass and the second fail mid-batch.
@@ -158,7 +158,9 @@ class Index {
  private:
   // Waits behind any writer that is already waiting (see the turnstile note at the top), then shares the lock.
   std::shared_lock<std::shared_mutex> read_lock() const {
-    { std::lock_guard pass(turnstile_); }
+    {
+      std::lock_guard pass(turnstile_);
+    }
     return std::shared_lock(mutex_);
   }
 
