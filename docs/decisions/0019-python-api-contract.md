@@ -40,5 +40,42 @@ numbers.
   properties, and 14 hostile-input cases that must raise and leave the index unchanged.
 - Nine planted bugs in the binding (row offset, missing dtype or contiguity check, padding 0 instead of inf, every
   result the best hit, negative ids, late duplicate check, NaN and zero-row pre-checks removed) all fail tests.
-- Not yet: proving no copy is made and releasing the GIL during long calls (session 3), save / load from Python
-  (session 4), a pip-installable package (the module is built by CMake with `-DVSEARCH_BUILD_PYTHON=ON`).
+- Not yet: save / load from Python (session 4), a pip-installable package (the module is built by CMake with
+  `-DVSEARCH_BUILD_PYTHON=ON`). Zero-copy and the GIL: done in session 3, below.
+
+## Session 3 (13 Jan 2027, done 20 Dec 2026): zero-copy, the GIL, and the lock that replaces it
+
+6. **Inputs are read in place, and that is tested, not assumed.** The module records the address it read the last
+   input from (`_last_input_address`, a test hook); tests require it to equal `arr.ctypes.data`, including for a
+   view that starts mid-array. Ids are small, so they may be converted (any integer dtype, or a Python list); the
+   converted array is held in a named variable for as long as it is read. Session 2 read through a view of a
+   temporary, a use-after-free that tests on int64 ids never hit and AddressSanitizer reports
+   (`scripts/test_python_asan.sh`, which runs pytest against a module built with ASan and UBSan).
+7. **Results are numpy-owned arrays that C++ fills in place.** numpy allocates them before the search, so they own
+   their memory and outlive the index. Alternative: allocate in C++ and hand the buffer over with a capsule that
+   frees it; that is needed only when C++ must own memory first, and it adds a lifetime to get wrong.
+8. **`add` and `search` release the GIL while the C++ runs.** All checks and allocations come first, with the GIL;
+   inside the released block nothing touches Python. Other Python threads keep running, and several searching
+   threads use several cores.
+9. **A reader-writer lock replaces the GIL's protection:** searches share it (`HnswIndex::search` is const and its
+   visited table is `thread_local`), `add` takes it alone, and the "id already present" check runs under the
+   exclusive lock, so two racing adds can't both pass it. Order: release the GIL, then lock. A thread holding the
+   lock never waits for the GIL, so the two can't deadlock.
+10. **Writers go first.** glibc's `shared_mutex` admits new readers while a writer waits: with three threads
+    searching in a loop, adding 5000 rows took 189 s instead of 1 s. A turnstile mutex fixes it: a writer holds it
+    while waiting, and readers pass through it before sharing the lock. Alternative: per-query locking, rejected
+    because the reader preference stays and a waiting writer still starves.
+
+Consequences of session 3:
+
+- 42 Python tests (11 s; about 2 min under ASan and UBSan), including addresses, ownership, the GIL released in
+  both calls (the main thread's longest pause stays under a quarter of the call), concurrent searches equal to one
+  thread, adds during searches building the graph a sequential build gives, racing duplicate adds that never half
+  apply, and adds that finish within 10× their solo time while searches run.
+- Eight planted bugs: a copy of the input in add or search; the GIL kept in search or add; no exclusive lock; the
+  duplicate check outside the lock; readers skipping the turnstile; and the session 2 dangling view, which only
+  ASan catches. All are caught. The missing lock is a race and was caught in 2 of 3 runs; ThreadSanitizer (B6)
+  is the deterministic check.
+- Two tests first passed for the wrong reason and were fixed. The GIL test started its clock after
+  `Thread.start()`, which can return only after a GIL-holding call has finished. ASan reports were swallowed by
+  pytest's fd capture, leaving a bare exit 1, so the script now passes `--capture=sys`.
