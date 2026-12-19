@@ -11,3 +11,5 @@ compile_commands.json
 data/
 results/
 .venv/
+__pycache__/
+.pytest_cache/

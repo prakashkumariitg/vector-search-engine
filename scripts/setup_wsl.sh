@@ -31,7 +31,13 @@ fi
 
 step "clone"
 if [[ -d "$CLONE/.git" ]]; then
+  before=$(git -C "$CLONE" rev-parse HEAD)
   git -C "$CLONE" pull --ff-only
+  # bash has already read part of this file: if the pull changed it, start again with the new version.
+  if [[ -z "${VSEARCH_SETUP_RESTARTED:-}" ]] && ! git -C "$CLONE" diff --quiet "$before" HEAD -- scripts/setup_wsl.sh; then
+    echo "setup_wsl.sh changed in the pull: restarting with the new version"
+    VSEARCH_SETUP_RESTARTED=1 exec bash "$CLONE/scripts/setup_wsl.sh" "$@"
+  fi
 else
   git clone "$REPO_WIN" "$CLONE"
 fi
