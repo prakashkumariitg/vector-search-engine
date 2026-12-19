@@ -109,13 +109,17 @@ def longest_main_thread_pause(work):
         done.set()
 
     worker = threading.Thread(target=run)
-    worker.start()
+    # The clock starts before start(): start() waits for the new thread, and a worker that holds the GIL can run
+    # the whole call before start() returns. Timed from after start(), the loop below would never run, the pause
+    # would read 0 and a GIL-holding search would pass (it did: found by a planted bug in session 3).
     last = time.perf_counter()
     longest = 0.0
+    worker.start()
     while not done.is_set():
         now = time.perf_counter()
         longest = max(longest, now - last)
         last = now
+    longest = max(longest, time.perf_counter() - last)  # counts a freeze that ends the loop, too
     worker.join()
     return longest, took["s"]
 

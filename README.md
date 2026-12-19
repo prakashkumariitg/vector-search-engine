@@ -145,6 +145,11 @@ Inputs must be float32 and C-contiguous, or `ValueError` says how to fix them; a
 anything is added; results are padded with id −1 / distance inf when the index has fewer than k vectors. The Python
 answers are tested bit-for-bit equal to the C++ index's ([ADR 0019](docs/decisions/0019-python-api-contract.md)).
 
+Inputs are read in place (no copy, tested by comparing addresses) and results are new numpy-owned arrays. `add` and
+`search` release the GIL, so other Python threads keep running; a reader-writer lock takes its place (searches run
+in parallel, an add runs alone, and a waiting add goes ahead of searches that arrive after it).
+`bash scripts/test_python_asan.sh` runs the Python tests against a module built with AddressSanitizer and UBSan.
+
 ## Design decisions
 
 Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exact search as ground truth (0002),

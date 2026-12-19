@@ -2,7 +2,7 @@
 # Runs the Python tests against a module built with AddressSanitizer + UBSan (inside WSL, after setup_wsl.sh).
 # CPython itself isn't instrumented, so the ASan runtime is preloaded; leak checking is off because CPython keeps
 # memory until exit on purpose. A use-after-free or overflow in the binding aborts the run with a report.
-# Optimised (RelWithDebInfo): every check stays, and it runs in about a minute instead of 10+ for Debug.
+# Optimised (RelWithDebInfo): every check stays, and the run takes about 2 minutes instead of 10+ for Debug.
 set -euo pipefail
 CLONE="${VSEARCH_WSL_CLONE:-$HOME/vector-search-engine}"
 cmake -S "$CLONE" -B "$CLONE/build-asan" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DVSEARCH_SANITIZE=ON \
