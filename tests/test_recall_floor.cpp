@@ -53,7 +53,7 @@ class ClusteredData {
 };
 
 constexpr std::size_t kDim = 32, kBase = 4000, kQueries = 200, kClusters = 40, kK = 10;
-constexpr float kSpread = 0.35f;  // clusters overlap: neighbours often lie in the next cluster, so recall < 1
+constexpr float kSpread = 0.7f;   // clusters overlap: neighbours often lie in the next cluster, so recall < 1
 
 struct Dataset {
   std::vector<float> base, queries;
@@ -97,7 +97,7 @@ TEST(RecallFloor, DISABLED_SeedSweep) {
     for (const std::uint64_t index_seed : {42u, 1u, 2u, 3u, 4u}) {
       const auto index = build(d, index_seed);
       std::cout << "data " << data_seed << " index " << index_seed;
-      for (const std::size_t ef : {10u, 20u, 40u, 80u}) std::cout << "  ef " << ef << " " << recall(index, d, ef);
+      for (const std::size_t ef : {10u, 16u, 24u, 40u}) std::cout << "  ef " << ef << " " << recall(index, d, ef);
       std::cout << "\n";
     }
   }
