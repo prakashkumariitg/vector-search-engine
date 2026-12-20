@@ -1,13 +1,13 @@
 {
-  "comment": "bench/compare.py settings: vsearch vs hnswlib, matched parameters, one thread, interleaved runs (ADR 0020).",
+  "comment": "bench/compare.py settings: vsearch vs hnswlib, matched parameters, one thread, interleaved runs (ADR 0020). hnswlib-nonative needs bench/install_hnswlib_nonative.sh first.",
   "dataset": "data/siftsmall/siftsmall",
-  "libraries": ["vsearch", "hnswlib"],
+  "libraries": ["vsearch", "hnswlib", "hnswlib-nonative"],
   "k": 10,
   "m": 16,
   "ef_construction": 200,
   "seed": 42,
   "efs": [10, 16, 20, 40, 80, 160],
-  "runs": 3,
+  "runs": 5,
   "cpu": 2,
   "interval_s": 1.0
 }

@@ -10,8 +10,8 @@ Fairness, enforced here rather than promised:
   * the same batch API: one call per pass with all queries, so Python's per-call cost is paid alike;
   * only queries are timed (build time reported apart); one untimed warm-up pass per ef; each ef is timed over
     passes repeated until --interval seconds have passed (a 100-query pass lasts milliseconds: too short alone);
-  * every (library, run) is a separate process; runs are interleaved with the order alternating (A B, B A, ...),
-    so drift and background load hit both libraries.
+  * every (library, run) is a separate process; runs are interleaved with the order rotating (A B C, B C A, ...),
+    so drift and background load hit every library.
 Output, in a new folder under --out: runs.csv (every run), summary.csv (median and min-max QPS per ef), the
 config used and environment.json (CPU, kernel, compilers and flags, package versions, git commit).
 """
@@ -45,8 +45,10 @@ SUMMARY_FIELDS = ["library", "ef", "recall", "qps_median", "qps_min", "qps_max",
 
 
 def schedule(libraries, runs):
-    """Run order: run 0 in the given order, run 1 reversed, and so on, so neither library always goes first."""
-    return [list(libraries) if r % 2 == 0 else list(reversed(libraries)) for r in range(runs)]
+    """Run order, rotated each run (A B C, B C A, C A B, ...): every library takes every position in turn. With two
+    libraries this alternates (A B, B A)."""
+    n = len(libraries)
+    return [[libraries[(r + i) % n] for i in range(n)] for r in range(runs)]
 
 
 def pinned(cmd, cpu):
@@ -225,6 +227,8 @@ def load_average():
 
 
 def compare(config, out_root):
+    if "hnswlib-nonative" in config["libraries"] and not NONATIVE_DIR.exists():
+        sys.exit(f"hnswlib-nonative needs {NONATIVE_DIR}: run bench/install_hnswlib_nonative.sh first")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     name = pathlib.Path(config["dataset"]).name
     out = pathlib.Path(out_root) / f"{name}-{stamp}"

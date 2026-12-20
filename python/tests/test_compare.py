@@ -19,6 +19,9 @@ import compare  # noqa: E402
 
 def test_runs_alternate_which_library_goes_first():
     assert compare.schedule(["a", "b"], 4) == [["a", "b"], ["b", "a"], ["a", "b"], ["b", "a"]]
+    three = compare.schedule(["a", "b", "c"], 3)
+    assert three == [["a", "b", "c"], ["b", "c", "a"], ["c", "a", "b"]]
+    assert all(sorted(run[i] for run in three) == ["a", "b", "c"] for i in range(3))  # each library in each slot
 
 
 def test_runs_are_pinned_with_taskset():
