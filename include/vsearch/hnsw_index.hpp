@@ -63,6 +63,13 @@ class HnswIndex {
   // As add, with the level chosen by the caller instead of at random. For tests and worked examples.
   void add_with_level(VectorId id, std::span<const float> vector, int level);
 
+  // Adds a batch: ids[i] gets row i of `vectors` (ids.size() * dim() floats), linked on `threads` threads (0: one
+  // per hardware thread). Every vector and id is checked before anything changes (add's rules, plus no id twice
+  // in the batch). With one thread the index is identical to calling add() for each row in order; with more,
+  // links depend on timing (same levels; invariants hold; recall within noise). No search or other add may run
+  // at the same time. ADR 0025.
+  void add_many(std::span<const VectorId> ids, std::span<const float> vectors, std::size_t threads);
+
   // Algorithm 5: greedy (ef = 1) from the entry point down to layer 1, then a beam search of width
   // max(ef, k) on layer 0. Returns the (approximately) k closest, closest first; equal distances in insertion
   // order; user ids. If stats is given, it receives the number of distance computations.
@@ -144,6 +151,9 @@ class HnswIndex {
     }
     return from;
   }
+  struct BuildLocks;  // add_many's locks: one for the entry point, striped ones for link lists (hnsw_index.cpp)
+  // Links an already-added node into the graph while other threads do the same (add_many).
+  void link_concurrently(NodeId node, BuildLocks& locks);
   void shrink(NodeId node, int layer);  // cut node's list on the layer back to its cap, with the selection rule
   // Chooses up to `limit` of `candidates` (distances measured from `node`) by params_.selection.
   std::vector<SearchResult> select(std::span<const SearchResult> candidates, std::size_t limit) const;

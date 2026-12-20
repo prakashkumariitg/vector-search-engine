@@ -128,6 +128,7 @@ if(VSEARCH_BUILD_TESTS)
     tests/test_sift1m.cpp
     tests/test_distance_kernels.cpp
     tests/test_concurrent_search.cpp
+    tests/test_parallel_build.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

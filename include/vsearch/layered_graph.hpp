@@ -106,6 +106,13 @@ class LayeredGraph {
     set_links(node, layer, std::span<const NodeId>(links.begin(), links.size()));
   }
 
+  // Names the entry point and top layer. For HnswIndex::add_many, which adds all its nodes first and links them
+  // afterwards, so the entry point must move only when a node is linked. The caller keeps it consistent.
+  void set_entry_point(NodeId node, int max_level) {
+    entry_point_ = node;
+    max_level_ = max_level;
+  }
+
   // Tests only: states a corrupt file could produce (Day 16), so the invariant checker's rules 6 and 7 can be
   // tested now. Normal code never calls these.
   void set_entry_point_for_testing(NodeId node, int max_level) {

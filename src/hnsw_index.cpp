@@ -4,10 +4,12 @@
 #include <atomic>
 #include <exception>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <unordered_set>
 
 #include "check_vector.hpp"
 #include "vsearch/distance.hpp"
@@ -88,6 +90,139 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
     for (const SearchResult& r : found) entry_points.push_back(static_cast<NodeId>(r.id));
   }
   // If level > top, add_node already made this node the entry point.
+}
+
+// add_many's locks. A link list is read (copied) and written only under its stripe's lock; the entry point and
+// top layer only under `entry`. No thread ever holds two stripe locks at once, so no lock cycle, no deadlock.
+// Striped (node n -> lock n mod 65,536) instead of one mutex per node: fixed memory (a std::mutex is 40-80 bytes,
+// as much as a node's links), and two nodes sharing a lock only wait a little more.
+struct HnswIndex::BuildLocks {
+  static constexpr std::size_t kStripes = std::size_t{1} << 16;
+  std::mutex entry;
+  std::unique_ptr<std::mutex[]> stripes = std::make_unique<std::mutex[]>(kStripes);
+  std::mutex& of(NodeId node) { return stripes[node & (kStripes - 1)]; }
+};
+
+void HnswIndex::add_many(std::span<const VectorId> ids, std::span<const float> vectors, std::size_t threads) {
+  if (vectors.size() != ids.size() * dim_) throw std::invalid_argument("vectors must hold ids.size() * dim() floats");
+  const std::size_t n = ids.size();
+  if (size() + n >= LayeredGraph::kNoNode) throw std::length_error("too many vectors");
+  auto row = [&](std::size_t i) { return vectors.subspan(i * dim_, dim_); };
+
+  // Check everything first: a bad row or id leaves the index unchanged.
+  std::vector<float> buffer;
+  std::unordered_set<VectorId> batch;
+  batch.reserve(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    (void)detail::prepare(row(i), dim_, metric_, "vector", buffer);
+    if (node_of_.contains(ids[i]))
+      throw std::invalid_argument("id " + std::to_string(ids[i]) + " is already in the index");
+    if (!batch.insert(ids[i]).second) throw std::invalid_argument("id " + std::to_string(ids[i]) + " appears twice");
+  }
+
+  // Phase A, one thread: every node, vector and id, levels drawn in order (as add() would). Nothing grows after
+  // this, so the threads never see an array move. add_node makes taller nodes the entry point at once; put the
+  // old one back: a node becomes the entry point only once it is linked.
+  reserve(size() + n);
+  const NodeId first = static_cast<NodeId>(size());
+  const NodeId old_entry = graph_.entry_point();
+  const int old_top = graph_.max_level();
+  for (std::size_t i = 0; i < n; ++i) {
+    const std::span<const float> v = detail::prepare(row(i), dim_, metric_, "vector", buffer);
+    const NodeId node = graph_.add_node(levels_.next());
+    data_.insert(data_.end(), v.begin(), v.end());
+    ids_.push_back(ids[i]);
+    node_of_.emplace(ids[i], node);
+  }
+  graph_.set_entry_point(old_entry, old_top);
+
+  // Phase B, `threads` threads: link the nodes, taking them in order from a shared counter.
+  if (threads == 0) threads = std::max(1u, std::thread::hardware_concurrency());
+  threads = std::min(threads, std::max<std::size_t>(n, 1));
+  BuildLocks locks;
+  std::atomic<std::size_t> next{0};
+  std::exception_ptr error;  // can only be std::bad_alloc: the inputs were checked
+  std::mutex error_mutex;
+  auto work = [&] {
+    try {
+      for (std::size_t i = next.fetch_add(1); i < n; i = next.fetch_add(1)) {
+        link_concurrently(first + static_cast<NodeId>(i), locks);
+      }
+    } catch (...) {
+      const std::lock_guard<std::mutex> lock(error_mutex);
+      if (!error) error = std::current_exception();
+      next.store(n);  // the others stop after their current node
+    }
+  };
+  if (threads == 1) {
+    work();
+  } else {
+    std::vector<std::thread> pool;
+    pool.reserve(threads);
+    for (std::size_t t = 0; t < threads; ++t) pool.emplace_back(work);
+    for (std::thread& th : pool) th.join();
+  }
+  if (error) std::rethrow_exception(error);
+}
+
+void HnswIndex::link_concurrently(NodeId node, BuildLocks& locks) {
+  const int level = graph_.level(node);
+  // Read the entry point under its lock. A node taller than the current top keeps the lock for its whole insert
+  // (about 5 in a million): it becomes the entry point at the end, and nobody starts from a half-linked one.
+  std::unique_lock<std::mutex> entry_lock(locks.entry);
+  const NodeId entry = graph_.entry_point();
+  const int top = graph_.max_level();
+  if (entry == LayeredGraph::kNoNode) {  // the very first node: nothing to link to
+    graph_.set_entry_point(node, level);
+    return;
+  }
+  if (level <= top) entry_lock.unlock();
+
+  const std::span<const float> v = vector_of(node);
+  auto distance = [&](NodeId n) { return metric_distance(metric_, v, vector_of(n)); };
+  const VisitedPool::Lease lease = search_visited_.borrow();
+  VisitedTable& visited = *lease;
+  // Neighbour lists are copied under their lock; search_layer reads one list at a time, so one buffer will do.
+  std::vector<NodeId> copy;
+  auto locked_links = [&](int layer) {
+    return [&, layer](NodeId n) -> std::span<const NodeId> {
+      const std::lock_guard<std::mutex> lock(locks.of(n));
+      const std::span<const NodeId> links = graph_.links(n, layer);
+      copy.assign(links.begin(), links.end());
+      return copy;
+    };
+  };
+  // Appends `to` to from's list unless it's there already (two nodes linked at the same time can pick each
+  // other), and trims the list if that overfilled it (other threads may have added links to it meanwhile).
+  auto link = [&](NodeId from, NodeId to, int layer) {
+    const std::lock_guard<std::mutex> lock(locks.of(from));
+    const std::span<const NodeId> links = graph_.links(from, layer);
+    if (std::find(links.begin(), links.end(), to) != links.end()) return;
+    graph_.add_link(from, layer, to);
+    if (graph_.links(from, layer).size() > graph_.degree_cap(layer)) shrink(from, layer);
+  };
+
+  // As insert(): greedy descent above the node's level, then a beam search and linking on each of its layers.
+  NodeId from = entry;
+  for (int layer = top; layer > level; --layer) {
+    const NodeId start[] = {from};
+    from = static_cast<NodeId>(search_layer(start, 1, locked_links(layer), distance, visited).front().id);
+  }
+  std::vector<NodeId> entry_points{from};
+  for (int layer = std::min(top, level); layer >= 0; --layer) {
+    auto found = search_layer(entry_points, std::max(params_.ef_construction, params_.m), locked_links(layer), distance,
+                              visited);
+    entry_points.clear();  // all results seed the next layer down
+    for (const SearchResult& r : found) entry_points.push_back(static_cast<NodeId>(r.id));
+    // Another thread may already have linked to this node, so its own search can find it: never link to itself.
+    std::erase_if(found, [node](const SearchResult& r) { return r.id == node; });
+    for (const SearchResult& chosen : select(found, params_.m)) {
+      const auto neighbour = static_cast<NodeId>(chosen.id);
+      link(node, neighbour, layer);  // one lock at a time
+      link(neighbour, node, layer);
+    }
+  }
+  if (level > top) graph_.set_entry_point(node, level);  // still holding the entry lock
 }
 
 GraphReport HnswIndex::check() const {
