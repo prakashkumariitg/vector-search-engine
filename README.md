@@ -10,8 +10,8 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time. 137 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan)
-> and MSVC (each also forced to the scalar kernel), a Python job and a clang-format check. Next: SIFT-1M under the
-> full method, and the hnswlib comparison re-run with the new kernels (see Known limits).
+> and MSVC (each also forced to the scalar kernel), a Python job and a clang-format check. Next: the
+> gate B5 run, then parallel build and the hnswlib / FAISS benchmark on SIFT-1M (see Known limits).
 
 ## How a search works
 
@@ -83,28 +83,32 @@ recall and distance counts):
 | SIFT-1M HNSW, ef 80, recall 0.974 (QPS) | 1,937 | 2,321 | 3,532 | **1.82×** |
 
 About half the SIFT-small gain is independent accumulators, not AVX2. At 1M the total is smaller (cache misses),
-but the AVX2 step itself is larger (1.52× vs 1.43×); why is a hypothesis so far. Data and method:
+but the AVX2 step itself is larger (1.52× vs 1.43×); why is a hypothesis so far. (These ratios come from one
+interleaved A/B run; the SIFT-1M table below is a separate session, so its QPS differs slightly.) Data and method:
 [docs/results/kernels-20261220](docs/results/kernels-20261220); [ADR 0023](docs/decisions/0023-avx2-distance-kernels.md).
 
-## SIFT-1M: first build (old scalar loop)
+## SIFT-1M
 
-The full SIFT-1M (1,000,000 × 128, 10,000 queries), same settings (M 16, efConstruction 200), same Windows build,
-one thread, the old one-accumulator loop (AVX2 now: 3,532 QPS at ef 80, above). **One build and medians of 3
-passes, not yet the full method above**; repeated runs come with gate B5.
+The full SIFT-1M (1,000,000 × 128, 10,000 queries), M 16, efConstruction 200, AVX2 kernel, one thread, measured by
+the method above: 3 separate runs, pinned, interleaved, each building its own index (CPU load 0–10%).
 
-| efSearch | recall@10 | QPS | µs / query | distances / query |
-|---:|---:|---:|---:|---:|
-| 20 | 0.838 | 5,217 | 192 | 544 |
-| 40 | 0.927 | 3,255 | 307 | 862 |
-| 80 | **0.974** | **1,867** | 536 | 1,457 |
-| 120 | 0.988 | 1,332 | 751 | 2,014 |
-| 200 | 0.996 | 862 | 1,160 | 3,046 |
+| efSearch | recall@10 | QPS, median (min–max) | µs / query | distances / query | vs brute force |
+|---:|---:|---:|---:|---:|---:|
+| 20 | 0.838 | 10,598 (10,345–10,828) | 94 | 544 | 350× |
+| 40 | 0.927 | 6,273 (6,210–6,481) | 159 | 862 | 207× |
+| 80 | **0.974** | **3,511** (3,486–3,518) | 285 | 1,457 | **116×** |
+| 120 | 0.988 | 2,475 (2,463–2,508) | 404 | 2,014 | 82× |
+| 200 | 0.996 | 1,583 (1,581–1,585) | 632 | 3,046 | 52× |
 
-Build 1,147 s (19 min); index 673 MiB = **706 B per vector** (512 of it the vector); saved file 588 MiB, loaded
-in 2.5 s with identical answers; process peak 1.8 GB loading (dataset included). A distance costs ~1.75× more
-than on SIFT-small (352 vs 202 ns): the vectors no longer fit in cache. Data checked against the official ground
-truth on a sample of queries (`tests/test_sift1m.cpp`). Get the data with `bash scripts/download_sift1m.sh`.
-Details: [ADR 0022](docs/decisions/0022-sift1m-data-and-first-build.md).
+- **Build 576 s** (575.6–578.0), single thread. **Memory: 706 B per vector** in the index (512 of it the vector);
+  the process peaks at 1.25 GB with the dataset loaded. Saved index 588 MiB, loaded in 2.5 s with identical
+  answers.
+- Brute force (same run): 30.3 QPS, timed on the first 1,000 queries (a pass of all 10,000 takes ~5 minutes).
+- A distance costs 33 ns in brute force's sequential scan but 195 ns in HNSW's random walk through 512 MB: 686×
+  fewer distances buy 116×.
+- Data checked against the official ground truth on sampled queries (`tests/test_sift1m.cpp`); get it with
+  `bash scripts/download_sift1m.sh`. Raw outputs: [docs/results/sift1m-20261220](docs/results/sift1m-20261220);
+  [ADR 0022](docs/decisions/0022-sift1m-data-and-first-build.md).
 
 ## Against hnswlib
 
@@ -151,8 +155,7 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
 
 ## Known limits
 
-- **SIFT-1M measured once so far** (one build, 3-pass medians, scalar); a distance there costs ~1.75× more than
-  on SIFT-small because of cache misses. Nothing larger than 1M.
+- **Nothing larger than SIFT-1M,** and one thread: build takes ~10 minutes at 1M (parallel build is gate B6).
 - **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none); the
   results tables above the "Distance kernels" section predate the kernels.
 - **hnswlib was ≈ 3× faster** at equal recall on SIFT-small before our AVX2 kernels (about 1.25× of that was

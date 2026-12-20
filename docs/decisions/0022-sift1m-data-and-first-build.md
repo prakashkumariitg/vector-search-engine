@@ -65,3 +65,14 @@ One build, so build time is one sample; search rows are medians of 3 passes over
   reserved (survives: memory only, shown by the measurement above), a wrong archive hash (script exits 1).
 - Not done yet for B5: AVX2 distances with a scalar fallback and a CPU check, and SIFT-1M numbers repeated under
   the full method (several runs, interleaved).
+
+## Update (20 Dec 2026, February session 3): the full method, with the AVX2 kernel
+
+Three separate runs, pinned, interleaved, each building its own index (`run_results.py --only
+sift1m_brute,sift1m_hnsw`; `docs/results/sift1m-20261220`). Build **576 s** (575.6–578.0; predicted 10–12 min, 2.0×
+faster than the first build's 1,147 s with the old loop); 706 B per vector; process peak 1,253 MiB building without
+a save. Recall@10 0.974 at ef 80, **3,511 QPS** (3,486–3,518), **116× brute force** in the same run (30.3 QPS,
+timed on the first 1,000 queries); 0.996 at ef 200, 1,583 QPS, 52×. Recall and distance counts identical to the
+first build and across all three runs. Brute force spends 33 ns per distance (sequential scan), HNSW 195 ns (random
+access): 686× fewer distances buy 116×.
+
