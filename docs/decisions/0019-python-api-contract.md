@@ -40,8 +40,8 @@ numbers.
   properties, and 14 hostile-input cases that must raise and leave the index unchanged.
 - Nine planted bugs in the binding (row offset, missing dtype or contiguity check, padding 0 instead of inf, every
   result the best hit, negative ids, late duplicate check, NaN and zero-row pre-checks removed) all fail tests.
-- Not yet: save / load from Python (session 4), a pip-installable package (the module is built by CMake with
-  `-DVSEARCH_BUILD_PYTHON=ON`). Zero-copy and the GIL: done in session 3, below.
+- Not yet: a pip-installable package (the module is built by CMake with `-DVSEARCH_BUILD_PYTHON=ON`). Zero-copy
+  and the GIL: session 3, below; save / load and parity with the C++ bench: session 4, below.
 
 ## Session 3 (13 Jan 2027, done 20 Dec 2026): zero-copy, the GIL, and the lock that replaces it
 
@@ -79,3 +79,33 @@ Consequences of session 3:
 - Two tests first passed for the wrong reason and were fixed. The GIL test started its clock after
   `Thread.start()`, which can return only after a GIL-holding call has finished. ASan reports were swallowed by
   pytest's fd capture, leaving a bare exit 1, so the script now passes `--capture=sys`.
+
+## Session 4 (16 Jan 2027, done 20 Dec 2026): save / load, and parity with C++
+
+11. **`Index.save(path)` and `Index.load(path)` call the C++ save / load (ADR 0016), so the file is one format for
+    both languages.** Paths are `str` or `os.PathLike`. A loaded index takes its metric and parameters from the
+    file (new C++ getter `HnswIndex::metric()`; new property `seed`). The GIL is released for the I/O; `save`
+    takes the shared lock (searches go on, an add waits), `load` none (the new index isn't shared yet).
+12. **Errors: a bad file raises `vsearch.FormatError`, a subclass of `ValueError`; a file that can't be opened or
+    written raises `OSError`.** A bad file is bad input, so `except ValueError` catches it. Alternative: pybind11's
+    default, `RuntimeError` for both, rejected because the caller can't tell "fix the file" from "fix the path".
+13. **Parity is checked at three strengths, strongest last: equal recall, equal answers per query, equal bytes.**
+    On SIFT-small (m 16, efConstruction 200, seed 42), Python's recall@10 equals the C++ bench's at ef 10 / 20 / 40
+    (0.9370 / 0.9800 / 0.9960); ids and distances equal the C++ index's, per query; and the file Python saves is
+    byte-identical to the one the bench saves, so every later answer must agree too. A Python-saved file loads in
+    the bench and the reverse. On random data the files are identical for all three metrics.
+14. **Numpy helpers live in `python/vsearch_tools.py` (pure Python):** `read_fvecs` / `read_ivecs` /
+    `write_fvecs` / `write_ivecs` and `recall_at_k`, matching the C++ `vecs_io` and `mean_recall_at_k` (a
+    repeated id counts once; padding is a miss). The readers check every row's header and return C-contiguous
+    arrays: slicing off the headers leaves strided rows, which `search` would reject, so they copy once at load
+    time and searches never copy.
+
+Consequences of session 4:
+
+- 66 Python tests (about 30 s; SIFT-small tests skip without `data/`, like the C++ ones, and ran here).
+- Ten planted bugs caught: a loaded index naming the wrong metric; Python passing a different seed (13 tests
+  fail, among them the byte comparisons); `FormatError` not a `ValueError`; open failures not `OSError`; `load`
+  turning a bad file into `OSError`; the reader returning strided rows, reading ivecs as float32 or skipping the
+  header check; recall counting repeated ids or using all 100 true neighbours instead of the top k.
+- A planted bug that survived showed dead code: `save` caught `FormatError`, which it never throws. The catch was
+  removed.

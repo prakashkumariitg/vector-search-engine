@@ -139,7 +139,13 @@ import numpy as np, vsearch                      # build/ on sys.path; the hnswl
 index = vsearch.Index(dim=128, metric="l2", m=16, ef_construction=200)
 index.add(np.arange(len(base)), base)            # base: float32, C-contiguous, shape (n, 128)
 ids, distances = index.search(queries, k=10, ef=40)  # int64 / float32, shape (nq, 10), closest first
+index.save("sift.vsh")                           # the C++ format: vsearch_bench --load-index reads it too
+index = vsearch.Index.load("sift.vsh")           # vsearch.FormatError (a ValueError) for a bad file
 ```
+
+`python/vsearch_tools.py` reads and writes `.fvecs` / `.ivecs` and computes `recall_at_k` as the C++ bench does.
+On SIFT-small, Python's recall@10 equals the bench's, the answers are equal per query, and the saved files are
+byte-identical.
 
 Inputs must be float32 and C-contiguous, or `ValueError` says how to fix them; a batch is checked whole before
 anything is added; results are padded with id −1 / distance inf when the index has fewer than k vectors. The Python
@@ -166,7 +172,7 @@ design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), 
 | `tests/` | GoogleTest tests |
 | `tools/bench.cpp` | The benchmark |
 | `examples/quickstart.cpp` | The README's usage example, run as a test |
-| `python/` | The Python module (pybind11) and its tests; `tools/reference_search.cpp` gives the C++ answers they must equal |
+| `python/` | The Python module (pybind11), `vsearch_tools.py` (fvecs / ivecs, recall@k) and the tests; `tools/reference_search.cpp` gives the C++ answers and files they must equal |
 | `scripts/` | Dataset download and generation, the results runner |
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md` | Full results, method and day-by-day measurements |

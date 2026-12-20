@@ -1,11 +1,11 @@
 # Restart note
 
-- **Last state (20 Dec, January session 3 done):** module `vsearch` reads inputs in place (address test), returns
-  numpy-owned results, releases the GIL in add / search. A reader-writer lock plus a writer turnstile replaces the
-  GIL (ADR 0019, session 3 section). 42 pytest tests (11 s; 2 min under ASan via `scripts/test_python_asan.sh`).
-  C++: 128 tests.
-- **Next (session 4, parity):** `save` / `load` from Python, all 3 metrics, and recall equal to the C++ bench on
-  SIFT-small. In WSL: `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`.
+- **Last state (20 Dec, January session 4 done):** Python `Index.save` / `Index.load` (the C++ format), and
+  `python/vsearch_tools.py` (fvecs / ivecs, recall@k). On SIFT-small Python equals the C++ bench: recall@10 at
+  ef 10 / 20 / 40, answers per query, and byte-identical saved files (ADR 0019, session 4). 66 pytest tests
+  (about 30 s); C++: 128 tests.
+- **Next (session 5, Wed 20 Jan):** the fair harness `bench/compare.py` against hnswlib (same data, same
+  M / efConstruction, one thread, interleaved runs). In WSL: `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`.
 - **From Windows:** `wsl.exe -d Ubuntu --exec bash FILE` (`wsl.exe -- bash -c` re-expands `$`). Commit before
   running in WSL: the WSL clone pulls from the Windows repo.
 - **Open:** ThreadSanitizer for the race plants (B6); prefetching; dedupe on insert; mmap loading / faster checksum
