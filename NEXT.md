@@ -1,14 +1,12 @@
 # Restart note
 
-- **Last state (20 Dec, January session 6 done):** README "Against hnswlib" with `docs/compare-siftsmall.png`
-  (`bench/plot.py` from the committed run in `docs/results/compare-siftsmall`), ADR 0020. hnswlib ≈3× our QPS at
-  equal recall in WSL2; AVX explains ~1.25× of it (no-AVX hnswlib still 2.3–2.5× faster). Pinning doesn't cut WSL2
-  noise (`docs/results/wsl2-spread`); config now 5 runs, order rotating. 79 pytest tests.
-- **Next (session 7, Wed 27 Jan):** recall floor test (fixed-seed clustered data, floor = measured − margin) on all
-  three toolchains, and a CI job that builds the Python module and runs pytest on Linux.
-- **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; for the comparison also
-  `bash bench/install_hnswlib_nonative.sh` once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before
-  running in WSL: the WSL clone pulls from the Windows repo.
-- **Open:** what the remaining 2.4× is (SSE, layout, prefetch: B5 tests SIMD); ThreadSanitizer for the race plants
-  (B6); dedupe on insert; mmap loading / faster checksum (format v2); the ~20% whole-process effect on 200k.
-  Run clang-format before committing.
+- **Last state (20 Dec, January session 7 done):** recall floor test (`tests/test_recall_floor.cpp`, ADR 0021) on
+  all three compilers: integer-generated data, bit-identical everywhere (GitHub's GCC uses FMA by default; a float
+  generator broke there), floors with per-ef margins from a seed sweep; 5 of 6 planted regressions caught. A Python
+  CI job builds the module and runs pytest. 131 C++ tests (1 disabled), 79 Python; five CI jobs green.
+- **Next (Sun 31 Jan, Gate B4):** gate run from a fresh clone (Windows C++ and WSL Python), ADRs, January
+  retrospective, weekly review. See PLAN.md for the gate's checks.
+- **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
+  once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL.
+- **Open:** the remaining 2.4× against hnswlib (B5 tests SIMD); greedy descent untested at scale; ThreadSanitizer
+  (B6); dedupe on insert; format v2; the ~20% whole-process effect on 200k. Run clang-format before committing.

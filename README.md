@@ -124,7 +124,12 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
   every load; the bench refuses to report numbers from a graph that fails it.
 - **Planted bugs** for every feature: break the code on purpose, confirm a test fails, restore. Survivors became
   new tests (recorded in the ADRs).
-- **Sanitizers and three compilers** in CI; warnings are errors.
+- **Recall floor** (`tests/test_recall_floor.cpp`), on all three compilers: generated clustered data (4,000 × 32,
+  bit-identical on every toolchain, checksum-tested), recall@10 at efSearch 10 / 24 / 40 must stay above the
+  measured value minus a margin of about twice the spread healthy graphs show (ADR 0021). It catches efSearch
+  ignored, links trimmed, efConstruction ignored and simple selection in place of the heuristic.
+- **Sanitizers and three compilers** in CI; warnings are errors. A fifth CI job builds the Python module and runs
+  pytest on Linux (the SIFT-small tests skip there, as in the C++ jobs; they run in WSL).
 
 ## Usage
 
@@ -202,7 +207,7 @@ Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exac
 how recall and speed are measured (0004), beam search (0005), HNSW insert and search (0008, 0009), the visited
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
-Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020).
+Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021).
 
 ## Structure
 
