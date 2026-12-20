@@ -3,7 +3,7 @@
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
 //                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
 //                 [--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]
-//                 [--kernel scalar|avx2]
+//                 [--kernel scalar|avx2] [--queries N]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
@@ -64,7 +64,8 @@ struct Options {
   bool keep_pruned = false;
   std::string save_index;
   std::string load_index;
-  std::string kernel;  // empty: the start-up choice (best, or VSEARCH_KERNEL)
+  std::string kernel;       // empty: the start-up choice (best, or VSEARCH_KERNEL)
+  std::size_t queries = 0;  // 0: all; else the first N queries (and their ground-truth rows)
 };
 
 std::vector<std::size_t> parse_list(const std::string& text) {
@@ -80,12 +81,12 @@ std::vector<std::size_t> parse_list(const std::string& text) {
 }
 
 [[noreturn]] void usage(const char* why) {
-  std::fprintf(
-      stderr,
-      "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
-      "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
-      "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE] [--kernel scalar|avx2]\n",
-      why);
+  std::fprintf(stderr,
+               "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
+               "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
+               "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE] [--kernel "
+               "scalar|avx2] [--queries N]\n",
+               why);
   std::exit(2);
 }
 
@@ -111,6 +112,7 @@ Options parse(int argc, char** argv) {
     else if (a == "--save-index") o.save_index = value();
     else if (a == "--load-index") o.load_index = value();
     else if (a == "--kernel") o.kernel = value();
+    else if (a == "--queries") o.queries = std::stoul(value());
     else usage(("unknown argument " + a).c_str());
     // clang-format on
   }
@@ -196,8 +198,17 @@ int main(int argc, char** argv) try {
   }
   print_environment();
   const auto base = vsearch::read_fvecs(opt.prefix + "_base.fvecs");
-  const auto queries = vsearch::read_fvecs(opt.prefix + "_query.fvecs");
-  const auto truth = vsearch::read_ivecs(opt.prefix + "_groundtruth.ivecs");
+  // --queries N keeps the first N queries and their ground-truth rows: for runs that would be too long with all of
+  // them (brute force on SIFT-1M: ~210 s per pass). QPS is a per-query rate, so a sample estimates it.
+  const auto first = [&](auto m) {
+    if (opt.queries == 0) return m;
+    if (opt.queries > m.rows) usage("--queries is larger than the number of queries");
+    m.rows = opt.queries;
+    m.values.resize(m.rows * m.dim);
+    return m;
+  };
+  const auto queries = first(vsearch::read_fvecs(opt.prefix + "_query.fvecs"));
+  const auto truth = first(vsearch::read_ivecs(opt.prefix + "_groundtruth.ivecs"));
   if (base.dim != queries.dim) usage("base and query dimensions differ");
   if (opt.k > truth.dim) usage("k is larger than the ground truth's row length");
 
