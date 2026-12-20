@@ -32,7 +32,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = REPO / "bench" / "compare_config.json"
 BUILD_DIR = pathlib.Path(os.environ.get("VSEARCH_BUILD_DIR", REPO / "build"))
 
-RUN_FIELDS = ["library", "run", "position", "ef", "recall", "qps", "queries", "seconds", "build_s", "load_before"]
+RUN_FIELDS = ["library", "run", "position", "ef", "recall", "qps", "queries", "seconds", "build_s", "threads",
+              "load_before"]
 SUMMARY_FIELDS = ["library", "ef", "recall", "qps_median", "qps_min", "qps_max", "build_s_median", "build_s_min",
                   "build_s_max", "runs"]
 
@@ -176,6 +177,7 @@ def worker(library, config):
 
         index = vsearch.Index(base.shape[1], metric="l2", m=m, ef_construction=efc, seed=seed)
         index.add(ids, base)
+        threads = 1  # one call runs on the calling thread
 
         def searcher(ef):
             return lambda: index.search(queries, k=k, ef=ef)[0]
@@ -186,6 +188,7 @@ def worker(library, config):
         index.init_index(max_elements=len(base), M=m, ef_construction=efc, random_seed=seed)
         index.set_num_threads(1)
         index.add_items(base, ids, num_threads=1)
+        threads = index.num_threads  # its default for calls without num_threads: all cores unless set
 
         def searcher(ef):
             index.set_ef(ef)
@@ -200,7 +203,7 @@ def worker(library, config):
         found = search()  # warm-up pass, untimed; its answers give recall (search is deterministic)
         qps, n, seconds = measure_qps(search, len(queries), config["interval_s"])
         rows.append({"ef": ef, "recall": recall_at_k(found, truth, k), "qps": qps, "queries": n, "seconds": seconds})
-    print(json.dumps({"library": library, "build_s": build_s, "rows": rows}))
+    print(json.dumps({"library": library, "build_s": build_s, "threads": threads, "rows": rows}))
 
 
 # --- the whole comparison --------------------------------------------------------------------------------------
@@ -233,7 +236,7 @@ def compare(config, out_root):
                   + ("  (high load)" if load is not None and load > 25 else ""))
             for r in result["rows"]:
                 rows.append({"library": library, "run": run + 1, "position": position, "build_s": result["build_s"],
-                             "load_before": load, **r})
+                             "threads": result["threads"], "load_before": load, **r})
     write_csv(out / "runs.csv", RUN_FIELDS, rows)
     summary = summarise(rows)
     write_csv(out / "summary.csv", SUMMARY_FIELDS, summary)

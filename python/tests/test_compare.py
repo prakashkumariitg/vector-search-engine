@@ -89,6 +89,7 @@ def test_end_to_end_both_libraries(tmp_path, tiny_dataset):
     assert firsts == ["vsearch", "hnswlib"]  # run 1 starts with vsearch, run 2 with hnswlib
     for r in runs:
         assert float(r["seconds"]) >= 0.05 and int(r["queries"]) % 60 == 0 and float(r["qps"]) > 0
+        assert r["threads"] == "1", f"{r['library']} ran with {r['threads']} threads"
 
     with open(out / "summary.csv", newline="") as f:
         summary = {(r["library"], int(r["ef"])): r for r in csv.DictReader(f)}
