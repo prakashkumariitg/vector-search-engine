@@ -3,7 +3,7 @@
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
 //                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
 //                 [--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]
-//                 [--kernel scalar|avx2] [--queries N] [--threads N]
+//                 [--kernel scalar|avx2] [--queries N] [--threads N] [--build-threads N]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
@@ -64,9 +64,10 @@ struct Options {
   bool keep_pruned = false;
   std::string save_index;
   std::string load_index;
-  std::string kernel;       // empty: the start-up choice (best, or VSEARCH_KERNEL)
-  std::size_t queries = 0;  // 0: all; else the first N queries (and their ground-truth rows)
-  std::size_t threads = 1;  // HNSW only: timed passes use search_many on this many threads (ADR 0024)
+  std::string kernel;             // empty: the start-up choice (best, or VSEARCH_KERNEL)
+  std::size_t queries = 0;        // 0: all; else the first N queries (and their ground-truth rows)
+  std::size_t threads = 1;        // HNSW only: timed passes use search_many on this many threads (ADR 0024)
+  std::size_t build_threads = 0;  // HNSW only: 0 builds with add() in order; N builds with add_many on N threads
 };
 
 std::vector<std::size_t> parse_list(const std::string& text) {
@@ -86,7 +87,7 @@ std::vector<std::size_t> parse_list(const std::string& text) {
                "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
                "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
                "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE] [--kernel "
-               "scalar|avx2] [--queries N] [--threads N]\n",
+               "scalar|avx2] [--queries N] [--threads N] [--build-threads N]\n",
                why);
   std::exit(2);
 }
@@ -115,12 +116,15 @@ Options parse(int argc, char** argv) {
     else if (a == "--kernel") o.kernel = value();
     else if (a == "--queries") o.queries = std::stoul(value());
     else if (a == "--threads") o.threads = std::stoul(value());
+    else if (a == "--build-threads") o.build_threads = std::stoul(value());
     else usage(("unknown argument " + a).c_str());
     // clang-format on
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
   if (o.threads == 0) usage("--threads must be at least 1");
   if (o.threads > 1 && o.index != "hnsw") usage("--threads needs --index hnsw");
+  if (o.build_threads > 0 && o.index != "hnsw") usage("--build-threads needs --index hnsw");
+  if (o.build_threads > 0 && !o.load_index.empty()) usage("--build-threads builds: not with --load-index");
   if (o.selection != "heuristic" && o.selection != "simple") usage("--selection must be heuristic or simple");
   if (!o.kernel.empty() && o.kernel != "scalar" && o.kernel != "avx2") usage("--kernel must be scalar or avx2");
   if (o.index == "nsw" && (o.ms.size() != 1 || o.efcs.size() != 1)) usage("nsw takes one --m and one --efc");
@@ -321,8 +325,14 @@ int main(int argc, char** argv) try {
                   .ef_construction = efc,
                   .selection = opt.selection == "simple" ? vsearch::Selection::kSimple : vsearch::Selection::kHeuristic,
                   .keep_pruned = opt.keep_pruned});
-          built.reserve(base.rows);
-          for (std::size_t i = 0; i < base.rows; ++i) built.add(i, base.row(i));
+          if (opt.build_threads == 0) {
+            built.reserve(base.rows);
+            for (std::size_t i = 0; i < base.rows; ++i) built.add(i, base.row(i));
+          } else {  // one batch, linked on N threads (ADR 0025)
+            std::vector<vsearch::VectorId> ids(base.rows);
+            for (std::size_t i = 0; i < base.rows; ++i) ids[i] = i;
+            built.add_many(ids, std::span<const float>(base.values).first(base.rows * base.dim), opt.build_threads);
+          }
           return built;
         }();
         const double build_s = seconds_since(start);
@@ -342,10 +352,14 @@ int main(int argc, char** argv) try {
         const auto mem = index.memory();
         const double n = static_cast<double>(base.rows);
         const auto& prm = index.params();
-        std::printf("\nindex     HNSW (%s%s), m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, %s %.3f s, layers",
+        std::printf("\nindex     HNSW (%s%s), m=%zu caps %zu/%zu efConstruction=%zu seed=%llu, %s %.3f s%s, layers",
                     prm.selection == vsearch::Selection::kSimple ? "simple" : "heuristic",
                     prm.keep_pruned ? ", keep pruned" : "", prm.m, prm.max_degree, prm.max_degree0, prm.ef_construction,
-                    static_cast<unsigned long long>(prm.seed), loading ? "load" : "build", build_s);
+                    static_cast<unsigned long long>(prm.seed), loading ? "load" : "build", build_s,
+                    opt.build_threads == 0 ? ""
+                                           : (" on " + std::to_string(opt.build_threads) +
+                                              (opt.build_threads == 1 ? " thread" : " threads"))
+                                                 .c_str());
         for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
         // Every number below comes from a graph that passed the invariant checker (ADR 0012); a broken graph stops
         // here.
