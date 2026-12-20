@@ -48,11 +48,46 @@ its own research problem).
   batch of one into an empty index; 0 threads.
 - The whole suite under ThreadSanitizer, in CI.
 
-PLANTS_TABLE
+**Planted bugs** (each run under TSan in WSL, GCC 15; then 5 runs of the tests without TSan):
+
+| Plant | TSan | Tests alone |
+|---|---|---|
+| Appending a link without the list's lock | 19 reports | 5 / 5 |
+| Copying a list for search without its lock | 46 reports | **1 / 5** |
+| A taller node releases the entry-point lock | 2 reports | **1 / 5** |
+| No "already linked" check (duplicates) | 0 (not a race) | 4 / 5 (the checker) |
+| No self filter (self-links) | 0 (not a race) | 5 / 5 (the checker; 2 / 5 before the crowded-graph test was added) |
+
+TSan and the checker cover each other: the races mostly give right answers, and the logic bugs aren't races.
 
 ## Measured
 
-BUILD_TABLE
+`docs/results/build-threads-20261220`: SIFT-1M, M 16, efConstruction 200, Windows, GCC 14.2, AVX2; 3 builds per
+thread count, interleaved, unpinned; CPU load before runs 0–8%.
+
+| build threads | build s, median (min–max) | speed-up | unreachable nodes | recall@10 ef 80 |
+|---:|---:|---:|---:|---:|
+| 1 | 650.3 (639.0–1,011.0) | 1.00× | 3 / 3 / 3 | 0.9744 (all 3) |
+| 4 | 191.0 (190.3–213.6) | 3.41× | 13 / 16 / 12 | 0.9742 (all 3) |
+| 8 (one per core) | 125.2 (125.1–125.3) | 5.19× | 25 / 23 / 23 | 0.9741–0.9742 |
+| 16 (SMT) | **83.4** (83.0–84.1) | **7.79×** | 43 / 35 / 37 | 0.9740–0.9741 |
+
+- **The 1,011 s build** was the first of the session and ran while the laptop's 5-minute sleep timer was still on
+  (a keep-awake request started 2 minutes before it ended); the other two one-thread builds took 639 and 650 s.
+  It is kept in the raw files and the range; the median doesn't depend on it.
+- **One thread reproduces the serial build:** recall identical at every ef and the same 3 unreachable nodes, as
+  the byte-identity test says.
+- **Quality cost of parallelism, small and measured:** recall@10 at ef 80 drops 0.0004 at 16 threads (0.9744 →
+  0.9740); ef 200 0.9956 → 0.9955. Unreachable nodes rise from 3 to 35–43 of 1,000,000 (0.004%), growing with the
+  thread count. A likely cause, not tested: nodes linked at the same moment can't find each other, so some start
+  with fewer good incoming links, which neighbours' trims later remove. The checker reports them; no rule forbids
+  them (serial builds have a few too).
+- **The locks on one thread:** pinned A/B on SIFT-small, 7 interleaved pairs: `add()` 1.378 s median, `add_many`
+  on one thread 1.487 s: **+7.9%**. (Across sessions at 1M: 645 vs 576 s, +12%, drift included.)
+- **Against the predictions (written in the lesson first):** lock cost +10–20% → **+8%**; 8 threads 4–5× →
+  **5.2×**; 16 threads 6–7× → **7.8×**; SIFT-1M in ~90 s → **83 s**; recall within ±0.002 → **−0.0004**. Build
+  scales about like search did (5.4× / 8.0×), slightly less on 8 threads: the same memory-bound walk, plus locks.
+- Against the serial `add()` build recorded with the full method (576 s, another session): **6.9× faster**.
 
 ## Consequences
 

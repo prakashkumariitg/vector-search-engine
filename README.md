@@ -9,10 +9,10 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > heuristic; L2, inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
-> bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M), checked by
-> ThreadSanitizer. 144 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
-> forced to the scalar kernel), a Python job and a clang-format check. Next: parallel build and the hnswlib / FAISS
-> benchmark on SIFT-1M (see Known limits).
+> bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
+> build (SIFT-1M in 83 s), checked by ThreadSanitizer. 150 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
+> forced to the scalar kernel), a Python job and a clang-format check. Next: the hnswlib / FAISS benchmark on SIFT-1M
+> (see Known limits).
 
 ## How a search works
 
@@ -137,6 +137,29 @@ same saved index, 3 interleaved runs per thread count (unpinned; identical recal
   The 1-thread numbers here are lower than the pinned SIFT-1M table above: unpinned, another session (both
   binaries measured 3,1xx QPS pinned today against 3,511 then).
 
+## Parallel build
+
+`index.add_many(ids, vectors, threads)` adds a batch: one thread allocates every node first (so nothing moves while
+threads run), then N threads link them, with a lock per link list (striped: 65,536 mutexes) taken one at a time,
+and a lock for the entry point. With one thread the index is byte-identical to calling `add` in order. SIFT-1M, M 16,
+efConstruction 200, 3 builds per thread count, interleaved:
+
+| build threads | build time | speed-up | recall@10 at ef 80 | unreachable nodes |
+|---:|---:|---:|---:|---:|
+| 1 | 650 s | 1.00× | 0.9744 | 3 |
+| 4 | 191 s | 3.41× | 0.9742 | 12–16 |
+| 8 (one per core) | 125 s | 5.19× | 0.9741–0.9742 | 23–25 |
+| 16 (SMT) | **83 s** | **7.79×** | 0.9740–0.9741 | 35–43 |
+
+- Parallel builds differ run to run (linking order depends on timing), so the checks are the invariant checker,
+  recall close to the one-thread build, and ThreadSanitizer. The quality cost is small and measured: −0.0004
+  recall at 16 threads; unreachable nodes 0.004% (the checker reports them; serial builds have a few too).
+- The locks cost **+8%** on one thread (pinned A/B on SIFT-small).
+- Planted bugs: three races (TSan caught all; the tests alone caught two of them only 1 time in 5) and two logic
+  bugs, duplicate and self links (caught by the checker on a crowded-graph stress test; TSan can't see them).
+- Raw outputs: [docs/results/build-threads-20261220](docs/results/build-threads-20261220); reproduce with
+  `python scripts/build_scaling.py`; [ADR 0025](docs/decisions/0025-parallel-build.md).
+
 ## Against hnswlib
 
 [hnswlib](https://github.com/nmslib/hnswlib) is the reference HNSW implementation, by the paper's first author.
@@ -183,7 +206,7 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
 
 ## Known limits
 
-- **Nothing larger than SIFT-1M,** and a single-threaded build: ~10 minutes at 1M (parallel build is gate B6).
+- **Nothing larger than SIFT-1M.**
   `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
 - **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none); the
   results tables above the "Distance kernels" section predate the kernels.
@@ -191,8 +214,8 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
   AVX); the comparison hasn't been re-run since.
 - **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
   drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
-- **Single-threaded insertion; no deletes.** Search is safe from several threads at once, but not during an
-  insert (the Python module enforces that with a reader-writer lock).
+- **No deletes, and no search during inserts.** Searches run concurrently, and `add_many` builds in parallel, but
+  not both at once (the Python module enforces it with a reader-writer lock; it has no `add_many` yet).
 - **Inner product** leaves short vectors poorly linked (measured: 58 of 1,500 unreachable); prefer cosine.
   **Duplicates:** ≥ 2M identical vectors form a closed island (dedupe on insert).
 - **Loading reads the whole file into memory** (peak ≈ 2× the file); memory-mapping is the next step at scale.
@@ -289,7 +312,7 @@ Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exac
 how recall and speed are measured (0004), beam search (0005), HNSW insert and search (0008, 0009), the visited
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
-Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024).
+Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025).
 
 ## Structure
 

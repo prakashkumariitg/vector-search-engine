@@ -99,5 +99,4 @@ the shared 16 MB L3. The 2-thread 107% per thread comes from a noisy 1-thread ba
   rests on tested code.
 - `search_many` starts its threads per call: fine for batches of thousands of queries, costly for small ones
   (SIFT-small's 100-query batch at ef 20: 4 threads gave 1.5×). A persistent thread pool would fix that; not done.
-- Not done here: parallel build (next session; insert writes the graph, so it needs per-node locks), and
-  search during insert (still excluded: the bindings' lock, and the C++ API says so).
+- Not done here: parallel build (done since: ADR 0025), and search during insert (still excluded: the bindings' lock, and the C++ API says so).
