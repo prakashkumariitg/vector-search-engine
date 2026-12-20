@@ -70,6 +70,7 @@ class HnswIndex {
                                    SearchStats* stats = nullptr) const;
 
   std::size_t dim() const { return dim_; }
+  Metric metric() const { return metric_; }
   std::size_t size() const { return ids_.size(); }
   bool contains(VectorId id) const { return node_of_.contains(id); }
   const HnswParams& params() const { return params_; }

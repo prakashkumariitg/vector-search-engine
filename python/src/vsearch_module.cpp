@@ -18,12 +18,15 @@
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
+#include <pybind11/stl/filesystem.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <shared_mutex>
 #include <span>
@@ -42,6 +45,26 @@ vsearch::Metric parse_metric(const std::string& name) {
   if (name == "ip") return vsearch::Metric::kInnerProduct;
   if (name == "cosine") return vsearch::Metric::kCosine;
   throw py::value_error("metric must be 'l2', 'ip' or 'cosine', got '" + name + "'");
+}
+
+std::string metric_name(vsearch::Metric metric) {
+  switch (metric) {
+    case vsearch::Metric::kL2:
+      return "l2";
+    case vsearch::Metric::kInnerProduct:
+      return "ip";
+    case vsearch::Metric::kCosine:
+      return "cosine";
+  }
+  throw std::logic_error("unknown metric");
+}
+
+// File errors: vsearch::FormatError (a bad file) passes through to its registered Python class, vsearch.FormatError
+// (a ValueError); any other std::runtime_error from save / load means the file couldn't be opened or written, which
+// Python code expects as OSError. Called after the GIL is back (the release lives inside the try block).
+[[noreturn]] void raise_file_error(const std::runtime_error& e) {
+  PyErr_SetString(PyExc_OSError, e.what());
+  throw py::error_already_set();
 }
 
 std::string dtype_name(const py::array& a) { return py::str(a.dtype()).cast<std::string>(); }
@@ -80,6 +103,40 @@ class Index {
       : metric_(metric),
         index_(dim, parse_metric(metric),
                vsearch::HnswParams{.m = m, .ef_construction = ef_construction, .seed = seed}) {}
+
+  // Wraps an index read from a file; its metric and parameters come from the file.
+  explicit Index(vsearch::HnswIndex&& loaded) : metric_(metric_name(loaded.metric())), index_(std::move(loaded)) {}
+
+  // Writes the binary format of ADR 0016 (the C++ save: path.tmp, then renamed over path). Takes the shared lock,
+  // so searches go on and an add waits; the GIL is released for the file I/O.
+  void save(const std::filesystem::path& path) const {
+    try {
+      py::gil_scoped_release release;
+      std::shared_lock lock = read_lock();
+      index_.save(path);
+    } catch (const vsearch::FormatError&) {
+      throw;
+    } catch (const std::runtime_error& e) {
+      raise_file_error(e);
+    }
+  }
+
+  // Reads a file written by save, from C++ or Python: every field, the checksum and all 8 graph rules are checked.
+  // No lock: the new index is invisible to other threads until it is returned.
+  static std::unique_ptr<Index> load(const std::filesystem::path& path) {
+    try {
+      std::unique_ptr<vsearch::HnswIndex> loaded;
+      {
+        py::gil_scoped_release release;
+        loaded = std::make_unique<vsearch::HnswIndex>(vsearch::HnswIndex::load(path));
+      }
+      return std::make_unique<Index>(std::move(*loaded));
+    } catch (const vsearch::FormatError&) {
+      throw;
+    } catch (const std::runtime_error& e) {
+      raise_file_error(e);
+    }
+  }
 
   // Adds rows with the given ids, in order. Checks the whole batch first: shapes, ids (integers in [0, 2^63), unique
   // in the batch, not already present), finite values, and no all-zero row for cosine.
@@ -149,6 +206,7 @@ class Index {
   const std::string& metric() const { return metric_; }
   std::size_t m() const { return index_.params().m; }
   std::size_t ef_construction() const { return index_.params().ef_construction; }
+  std::uint64_t seed() const { return index_.params().seed; }
 
   std::string repr() const {
     return "vsearch.Index(dim=" + std::to_string(dim()) + ", metric='" + metric_ + "', m=" + std::to_string(m()) +
@@ -213,6 +271,8 @@ class Index {
 
 PYBIND11_MODULE(vsearch, m) {
   m.doc() = "HNSW approximate nearest-neighbour search (C++20), measured against brute force";
+  // A bad index file is bad input: a ValueError subclass, so `except ValueError` catches it too.
+  py::register_exception<vsearch::FormatError>(m, "FormatError", PyExc_ValueError);
   py::class_<Index>(m, "Index")
       .def(py::init<std::size_t, const std::string&, std::size_t, std::size_t, std::uint64_t>(), py::arg("dim"),
            py::arg("metric") = "l2", py::arg("m") = 16, py::arg("ef_construction") = 200, py::arg("seed") = 42)
@@ -220,12 +280,18 @@ PYBIND11_MODULE(vsearch, m) {
            "Add float32 rows (n, dim) with integer ids (n,). The batch is checked whole first.")
       .def("search", &Index::search, py::arg("queries"), py::arg("k"), py::arg("ef") = 40,
            "Return (ids int64 [nq, k], distances float32 [nq, k]), closest first; padded with -1 / inf.")
+      .def("save", &Index::save, py::arg("path"),
+           "Write the index to path (str or os.PathLike) in the C++ format; C++ tools load the same file.")
+      .def_static("load", &Index::load, py::arg("path"),
+                  "Read an index saved by Index.save or by C++. Raises FormatError for a bad file, OSError if "
+                  "it can't be opened.")
       .def("__len__", &Index::size)
       .def("__repr__", &Index::repr)
       .def_property_readonly("dim", &Index::dim)
       .def_property_readonly("metric", &Index::metric)
       .def_property_readonly("m", &Index::m)
       .def_property_readonly("ef_construction", &Index::ef_construction)
+      .def_property_readonly("seed", &Index::seed)
       .def_property_readonly("_last_input_address", &Index::last_input_address,
                              "Test hook: the address C++ read the last add / search input from (zero-copy proof).");
 }

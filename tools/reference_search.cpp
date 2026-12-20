@@ -3,8 +3,9 @@
 // bug (an offset, a wrong id, a lost row). Ids are the row numbers 0..n-1. Missing results are padded with id -1
 // and distance +inf, as the Python module does.
 //
-//   vsearch_reference BASE.fvecs QUERIES.fvecs OUT_PREFIX METRIC M EF_CONSTRUCTION SEED K EF
-//   METRIC: l2 | ip | cosine. Writes OUT_PREFIX.ids.ivecs and OUT_PREFIX.dist.fvecs, one row per query.
+//   vsearch_reference BASE.fvecs QUERIES.fvecs OUT_PREFIX METRIC M EF_CONSTRUCTION SEED K EF [SAVE_PATH]
+//   METRIC: l2 | ip | cosine. Writes OUT_PREFIX.ids.ivecs and OUT_PREFIX.dist.fvecs, one row per query; with
+//   SAVE_PATH, also saves the index there (the parity tests compare it byte for byte with a Python-saved file).
 
 #include <cstdint>
 #include <cstdio>
@@ -30,10 +31,10 @@ std::size_t to_size(const char* text) { return static_cast<std::size_t>(std::sto
 }  // namespace
 
 int main(int argc, char** argv) try {
-  if (argc != 10) {
+  if (argc != 10 && argc != 11) {
     std::fprintf(stderr,
                  "usage: vsearch_reference BASE.fvecs QUERIES.fvecs OUT_PREFIX METRIC M EF_CONSTRUCTION "
-                 "SEED K EF\n");
+                 "SEED K EF [SAVE_PATH]\n");
     return 2;
   }
   const auto base = vsearch::read_fvecs(argv[1]);
@@ -47,6 +48,7 @@ int main(int argc, char** argv) try {
                                                .ef_construction = to_size(argv[6]),
                                                .seed = static_cast<std::uint64_t>(std::stoull(argv[7]))});
   for (std::size_t i = 0; i < base.rows; ++i) index.add(i, base.row(i));
+  if (argc == 11) index.save(argv[10]);
 
   vsearch::IntMatrix ids{.rows = queries.rows, .dim = k, .values = {}};
   vsearch::FloatMatrix dist{.rows = queries.rows, .dim = k, .values = {}};
