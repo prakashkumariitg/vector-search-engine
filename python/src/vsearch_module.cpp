@@ -114,9 +114,7 @@ class Index {
       py::gil_scoped_release release;
       std::shared_lock lock = read_lock();
       index_.save(path);
-    } catch (const vsearch::FormatError&) {
-      throw;
-    } catch (const std::runtime_error& e) {
+    } catch (const std::runtime_error& e) {  // save throws no FormatError: any failure is the file system's
       raise_file_error(e);
     }
   }
