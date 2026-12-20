@@ -42,7 +42,7 @@ def test_colour_follows_the_library_not_its_order(results):
     assert plot.series_style("vsearch")["color"] == "#257de0"  # slot 1 regardless of order
     assert plot.series_style("hnswlib")["color"] == "#f47230"
     with pytest.raises(ValueError):
-        plot.series_style("faiss")  # a new library needs a fixed colour, never a generated one
+        plot.series_style("annoy")  # a new library needs a fixed colour, never a generated one
 
 
 def test_points_are_sorted_by_ef_with_their_ranges(results):
