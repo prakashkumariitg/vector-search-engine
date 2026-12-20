@@ -78,6 +78,9 @@ TEST_F(Sift1MTest, HasTheDocumentedShapeAndSizes) {
 // (default 100: about 15 s in Release).
 TEST_F(Sift1MTest, BruteForceReproducesTheOfficialGroundTruthOnASample) {
   const Sift1M& d = *data_;
+#if defined(_MSC_VER)
+#pragma warning(suppress : 4996)  // MSVC deprecates std::getenv (thread safety of the environment); a read is fine
+#endif
   const char* env = std::getenv("VSEARCH_SIFT1M_QUERIES");
   const std::size_t sample = env ? std::stoul(env) : 100;
   ASSERT_GE(sample, 1u);

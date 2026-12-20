@@ -20,6 +20,7 @@ baseline that AVX2 must be measured against.
    ground truth on a sample of queries spread over the 10,000 (default 100, about 12 s in Release;
    `VSEARCH_SIFT1M_QUERIES` changes it). All 10,000 would take about 20 minutes. A misread or corrupt file breaks
    nearly every query; a fault in 1% of queries escapes a 1,000-query sample with probability 0.99¹⁰⁰⁰ ≈ 4 × 10⁻⁵.
+   Run once with 1,000 queries (118 s): all 100,000 ranks equal, 1,997 differing ids, every one an exact tie.
 3. **The referee checks ties instead of assuming them.** At every rank our distance must equal the official id's
    distance, and now also *our* id's own distance. A planted bug that cut ids to 16 bits kept every distance right
    and wrapped every id above 65,535; it passed the whole suite until this check was added (to the SIFT-small test
