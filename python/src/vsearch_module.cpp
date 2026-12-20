@@ -75,6 +75,7 @@ struct Rows {
   std::size_t count;
   std::size_t dim;
   std::span<const float> row(std::size_t i) const { return {data + i * dim, dim}; }
+  std::span<const float> all() const { return {data, count * dim}; }
 };
 
 Rows checked_rows(const py::array& a, std::size_t dim, const std::string& what) {
@@ -140,7 +141,7 @@ class Index {
   // in the batch, not already present), finite values, and no all-zero row for cosine.
   // `ids` may be any array-like (a list, a range): pybind11 3 does not convert a list to a py::array argument, so
   // it is taken as an object and converted here. Vectors stay strict (float32, C-contiguous), so they are never copied.
-  void add(const py::object& ids_obj, const py::array& vectors) {
+  void add(const py::object& ids_obj, const py::array& vectors, std::size_t num_threads) {
     const Rows rows = checked_rows(vectors, index_.dim(), "vectors");
     last_input_.store(reinterpret_cast<std::uintptr_t>(rows.data));
     const py::array ids_in = py::array::ensure(ids_obj);
@@ -165,13 +166,17 @@ class Index {
     for (const vsearch::VectorId id : ids) {
       if (index_.contains(id)) throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
     }
-    index_.reserve(index_.size() + rows.count);
-    for (std::size_t i = 0; i < rows.count; ++i) index_.add(ids[i], rows.row(i));
+    if (num_threads == 1) {  // in order, one by one: the classic build
+      index_.reserve(index_.size() + rows.count);
+      for (std::size_t i = 0; i < rows.count; ++i) index_.add(ids[i], rows.row(i));
+    } else {  // linked on several threads (ADR 0025); 0 = one per hardware thread
+      index_.add_many(ids, rows.all(), num_threads);
+    }
   }
 
   // Returns (ids int64 [nq, k], distances float32 [nq, k]), closest first. Rows with fewer than k results (an index
   // smaller than k) are padded with id -1 and distance +inf.
-  py::tuple search(const py::array& queries, std::size_t k, std::size_t ef) const {
+  py::tuple search(const py::array& queries, std::size_t k, std::size_t ef, std::size_t num_threads) const {
     if (k == 0) throw py::value_error("k must be at least 1");
     const Rows rows = checked_rows(queries, index_.dim(), "queries");
     last_input_.store(reinterpret_cast<std::uintptr_t>(rows.data));
@@ -183,13 +188,18 @@ class Index {
     {
       py::gil_scoped_release release;  // no Python API in this block
       std::shared_lock lock = read_lock();
-      for (std::size_t q = 0; q < rows.count; ++q) {
-        const auto hits = index_.search(rows.row(q), k, ef);
+      auto write = [&](std::size_t q, const std::vector<vsearch::SearchResult>& hits) {
         for (std::size_t j = 0; j < k; ++j) {
           const bool found = j < hits.size();
           id_out[q * k + j] = found ? static_cast<std::int64_t>(hits[j].id) : -1;
           dist_out[q * k + j] = found ? hits[j].distance : std::numeric_limits<float>::infinity();
         }
+      };
+      if (num_threads == 1) {
+        for (std::size_t q = 0; q < rows.count; ++q) write(q, index_.search(rows.row(q), k, ef));
+      } else {  // search_many on several threads (ADR 0024); 0 = one per hardware thread
+        const auto all = index_.search_many(rows.all(), k, ef, num_threads);
+        for (std::size_t q = 0; q < rows.count; ++q) write(q, all[q]);
       }
     }
     return py::make_tuple(ids, distances);
@@ -274,10 +284,14 @@ PYBIND11_MODULE(vsearch, m) {
   py::class_<Index>(m, "Index")
       .def(py::init<std::size_t, const std::string&, std::size_t, std::size_t, std::uint64_t>(), py::arg("dim"),
            py::arg("metric") = "l2", py::arg("m") = 16, py::arg("ef_construction") = 200, py::arg("seed") = 42)
-      .def("add", &Index::add, py::arg("ids"), py::arg("vectors"),
-           "Add float32 rows (n, dim) with integer ids (n,). The batch is checked whole first.")
-      .def("search", &Index::search, py::arg("queries"), py::arg("k"), py::arg("ef") = 40,
-           "Return (ids int64 [nq, k], distances float32 [nq, k]), closest first; padded with -1 / inf.")
+      .def("add", &Index::add, py::arg("ids"), py::arg("vectors"), py::kw_only(), py::arg("num_threads") = 1,
+           "Add float32 rows (n, dim) with integer ids (n,). The batch is checked whole first. num_threads: 1 adds "
+           "in order (the same index every time); more links on that many threads (0: all hardware threads), "
+           "which is faster and gives a slightly different, equally valid graph each time.")
+      .def("search", &Index::search, py::arg("queries"), py::arg("k"), py::arg("ef") = 40, py::kw_only(),
+           py::arg("num_threads") = 1,
+           "Return (ids int64 [nq, k], distances float32 [nq, k]), closest first; padded with -1 / inf. "
+           "num_threads > 1 splits the queries over threads (0: all hardware threads); answers are identical.")
       .def("save", &Index::save, py::arg("path"),
            "Write the index to path (str or os.PathLike) in the C++ format; C++ tools load the same file.")
       .def_static("load", &Index::load, py::arg("path"),

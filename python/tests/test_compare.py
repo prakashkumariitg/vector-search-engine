@@ -53,6 +53,31 @@ def test_summary_is_median_and_range_per_library_and_ef():
     assert (y["library"], y["recall"], y["runs"]) == ("y", 0.8, 1)
 
 
+def test_percentile_is_nearest_rank():
+    values = list(range(1, 101))  # 1..100
+    assert compare.percentile(values, 0.50) == 50
+    assert compare.percentile(values, 0.99) == 99
+    assert compare.percentile([7], 0.99) == 7
+    assert compare.percentile([3, 1, 2], 0.5) == 2  # sorts first
+
+
+def test_recall_warning_only_for_one_thread_builds(capsys):
+    rows = [{"library": "x", "ef": 10, "recall": r, "qps": 1, "build_s": 1, "build_threads": 8} for r in (0.9, 0.91)]
+    compare.summarise(rows)
+    assert "WARNING" not in capsys.readouterr().err  # parallel builds differ run to run
+    for r in rows:
+        r["build_threads"] = 1
+    compare.summarise(rows)
+    assert "recall differs" in capsys.readouterr().err
+
+
+def test_several_threads_are_never_pinned_to_one_cpu(tmp_path):
+    config = {"dataset": "x", "libraries": ["vsearch"], "k": 10, "m": 8, "ef_construction": 64, "seed": 42,
+              "efs": [10], "runs": 1, "cpu": 2, "interval_s": 0.05, "threads": 4}
+    with pytest.raises(SystemExit, match="one core"):
+        compare.compare(config, tmp_path)
+
+
 def test_environment_records_what_the_numbers_depend_on():
     env = compare.environment()
     for key in ("cpu", "logical_cpus", "os", "kernel", "python", "compiler", "vsearch_build", "hnswlib_build",

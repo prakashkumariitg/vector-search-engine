@@ -21,10 +21,15 @@ from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: 
 
 # Colour follows the library, never its position in the file (categorical slots 1-3 of the dataviz reference
 # palette; validated as a set of three on a light surface). Labels and text stay in text colours.
+# Only slots 1-3 pass the validator when every pair of curves can meet (they cross): slot 4 (yellow) against
+# hnswlib's orange is normal-vision dE 12.4 < 15, and slots 5-8 each fail against blue or orange. Four libraries,
+# never more than three per chart: FAISS and hnswlib-nonative share slot 3, and figure() refuses a chart that
+# would show both (facet instead).
 STYLE = {
     "vsearch": {"color": "#257de0", "label": "vsearch (this project)"},
     "hnswlib": {"color": "#f47230", "label": "hnswlib 0.8.0 (-march=native)"},
     "hnswlib-nonative": {"color": "#00b894", "label": "hnswlib 0.8.0 (no -march=native)"},
+    "faiss": {"color": "#00b894", "label": "FAISS 1.16.1 IndexHNSWFlat"},
 }
 TEXT, TEXT_2, GRID, SURFACE = "#191919", "#666666", "#e6e6e6", "#ffffff"
 
@@ -52,14 +57,20 @@ def subtitle(folder):
     cfg = json.loads((folder / "config.json").read_text(encoding="utf-8"))
     env = json.loads((folder / "environment.json").read_text(encoding="utf-8"))
     where = "WSL2 " if env.get("wsl") else ""
+    threads, build_threads = cfg.get("threads", 1), cfg.get("build_threads", cfg.get("threads", 1))
+    how = ("one thread" if threads == build_threads == 1 else
+           f"search on {threads} thread{'s' if threads > 1 else ''}, build on {build_threads} threads")
     return (f"{pathlib.Path(cfg['dataset']).name}, k={cfg['k']}, M={cfg['m']}, efConstruction={cfg['ef_construction']}, "
-            f"one thread, median of {cfg['runs']} interleaved runs (bars: min-max)\n"
+            f"{how}, median of {cfg['runs']} interleaved runs (bars: min-max)\n"
             f"{env.get('cpu')}, {where}{env.get('os')}, {env.get('compiler')}, commit {str(env.get('git_commit'))[:7]}")
 
 
 def figure(folder):
     """The figure, not yet saved (tests inspect it)."""
     series = read_summary(folder)
+    colours = [series_style(lib)["color"] for lib in series]
+    if len(set(colours)) < len(colours):
+        raise ValueError(f"two libraries would share a colour in one chart: {sorted(series)}; facet instead")
     fig, ax = plt.subplots(figsize=(8.0, 5.2), dpi=150)
     fig.patch.set_facecolor(SURFACE)
     ax.set_facecolor(SURFACE)
@@ -107,7 +118,9 @@ def figure(folder):
         ax.spines[side].set_color(GRID)
     ax.tick_params(colors=TEXT_2, labelsize=8.5)
     ax.legend(frameon=False, fontsize=8.5, labelcolor=TEXT, loc="upper right")
-    fig.suptitle("Recall vs speed: vsearch and hnswlib on the same data and settings", x=0.02, ha="left",
+    title = ("Recall vs speed: vsearch, hnswlib and FAISS on the same data and settings" if "faiss" in series
+             else "Recall vs speed: vsearch and hnswlib on the same data and settings")
+    fig.suptitle(title, x=0.02, ha="left",
                  fontsize=11.5, color=TEXT)
     ax.set_title(subtitle(folder), loc="left", fontsize=7.5, color=TEXT_2)
     fig.tight_layout()

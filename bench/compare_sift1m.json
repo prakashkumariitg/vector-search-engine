@@ -1,0 +1,16 @@
+{
+  "comment": "SIFT-1M, one search thread: vsearch vs hnswlib vs FAISS IndexHNSWFlat, matched parameters; each builds on 16 threads, then searches pinned to one CPU; latency on the first 1,000 queries (ADR 0026). Data: bash scripts/download_sift1m.sh.",
+  "dataset": "data/sift/sift",
+  "libraries": ["vsearch", "hnswlib", "faiss"],
+  "k": 10,
+  "m": 16,
+  "ef_construction": 200,
+  "seed": 42,
+  "efs": [10, 20, 40, 80, 120, 200, 400],
+  "runs": 3,
+  "cpu": 2,
+  "interval_s": 2.0,
+  "threads": 1,
+  "build_threads": 16,
+  "latency_queries": 1000
+}

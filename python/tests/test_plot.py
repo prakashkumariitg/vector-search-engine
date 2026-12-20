@@ -69,3 +69,21 @@ def test_the_drawn_figure(results):
         assert list(line.get_xdata()) == [0.93, 0.99, 1.0]  # points in ef order
     assert len(ax.collections) >= 2  # one set of min-max bars per library
     assert ax.get_ylim()[1] >= 60000  # the top point (hnswlib, ef 10) is inside the plot
+
+
+def test_a_chart_never_shows_two_libraries_in_one_colour(results):
+    # FAISS and hnswlib-nonative share slot 3 (only slots 1-3 pass all-pairs); one chart may hold only one of them.
+    rows = []
+    for library in ("vsearch", "faiss", "hnswlib-nonative"):
+        rows.append({"library": library, "ef": 10, "recall": 0.9, "qps_median": 1000, "qps_min": 900,
+                     "qps_max": 1100, "build_s_median": 1.0, "build_s_min": 1.0, "build_s_max": 1.0, "runs": 1})
+    compare.write_csv(results / "summary.csv", compare.SUMMARY_FIELDS, rows)
+    with pytest.raises(ValueError, match="share a colour"):
+        plot.figure(results)
+
+
+def test_subtitle_names_the_threads_when_not_one(results):
+    cfg = json.loads((results / "config.json").read_text())
+    cfg.update(threads=16, build_threads=16)
+    (results / "config.json").write_text(json.dumps(cfg))
+    assert "search on 16 threads, build on 16 threads" in plot.subtitle(results)
