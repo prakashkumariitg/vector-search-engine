@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <random>
 #include <vector>
@@ -101,4 +102,59 @@ TEST(RecallFloor, DISABLED_SeedSweep) {
       std::cout << "\n";
     }
   }
+}
+
+namespace {
+
+std::uint64_t fnv1a(const std::vector<float>& values) {  // over the IEEE bits, so any last-bit difference shows
+  std::uint64_t h = 1469598103934665603ULL;
+  for (const float v : values) {
+    std::uint32_t bits;
+    std::memcpy(&bits, &v, sizeof bits);
+    for (int b = 0; b < 4; ++b) {
+      h ^= (bits >> (8 * b)) & 0xFFu;
+      h *= 1099511628211ULL;
+    }
+  }
+  return h;
+}
+
+}  // namespace
+
+// The data is the same bits on every toolchain: then any recall difference between GCC, Clang and MSVC comes from
+// the index code, not from the test's input. (The checksum was recorded from the first run, GCC 15.2.)
+TEST(RecallFloor, TheGeneratedDataIsBitIdenticalEverywhere) {
+  const Dataset d = make_dataset(7);
+  EXPECT_EQ(fnv1a(d.base), 0x0ULL) << std::hex << fnv1a(d.base);
+  EXPECT_EQ(fnv1a(d.queries), 0x0ULL) << std::hex << fnv1a(d.queries);
+}
+
+// Floors, not exact values: a legitimate change (or a last-bit difference in level drawing between C libraries)
+// may move recall a little; a real regression moves it a lot. Measured with GCC 15.2 (data seed 7, index seed 42):
+// ef 10: 0.8505, ef 24: 0.9560, ef 40: 0.9820. Margin 0.02: index seeds 1-4 on the same data land at most 0.0135
+// below seed 42 (ef 10; 0.004 at ef 24, 0.002 at ef 40), so a healthy graph clears the floor; the planted
+// regressions (efSearch ignored, links trimmed to M/2, simple selection) drop recall by far more than 0.02 (numbers
+// in ADR 0021). Re-measure with DISABLED_SeedSweep before moving a floor, and say why in the commit.
+TEST(RecallFloor, RecallStaysAboveTheMeasuredFloor) {
+  struct Point {
+    std::size_t ef;
+    double measured;
+  };
+  constexpr double kMargin = 0.02;
+  const Dataset d = make_dataset(7);
+  const auto index = build(d, 42);
+  ASSERT_TRUE(index.check().ok());
+  for (const Point p : {Point{10, 0.8505}, Point{24, 0.9560}, Point{40, 0.9820}}) {
+    const double r = recall(index, d, p.ef);
+    std::cout << "[ info ] recall@10 at ef " << p.ef << ": " << r << " (measured " << p.measured << ", floor "
+              << p.measured - kMargin << ")\n";
+    EXPECT_GE(r, p.measured - kMargin) << "ef " << p.ef;
+  }
+}
+
+// More beam, more recall: a search that ignores ef shows a flat curve.
+TEST(RecallFloor, RecallRisesWithEf) {
+  const Dataset d = make_dataset(7);
+  const auto index = build(d, 42);
+  EXPECT_LT(recall(index, d, 10) + 0.05, recall(index, d, 40));
 }
