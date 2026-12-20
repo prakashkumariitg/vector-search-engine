@@ -62,6 +62,46 @@ across the 3 runs; on 200k one run in three is consistently ~18–20% faster or 
 included (a whole-process effect, unexplained, reported rather than dropped). Full tables, method and the
 day-by-day measurements: [docs/results.md](docs/results.md); ADR 0017.
 
+## Against hnswlib
+
+[hnswlib](https://github.com/nmslib/hnswlib) is the reference HNSW implementation, by the paper's first author.
+Both libraries were built and searched with the same data and settings and timed the same way
+([ADR 0020](docs/decisions/0020-fair-comparison-with-hnswlib.md)):
+
+![Recall vs QPS: vsearch and hnswlib on SIFT-small](docs/compare-siftsmall.png)
+
+**Setup.** SIFT-small (10,000 × 128, 100 queries), k = 10, M = 16, efConstruction = 200, efSearch 10–160, one
+thread each, the same batch call from Python (all queries per call), only queries timed after a warm-up pass, each
+point timed over ≥ 1 s, 5 runs in separate processes with the order rotating. AMD Ryzen 7 7435HS, WSL2 Ubuntu 26.04,
+g++ 15.2, Python 3.14, hnswlib 0.8.0. Medians; bars and ranges are min–max over the 5 runs. Data:
+[docs/results/compare-siftsmall](docs/results/compare-siftsmall).
+
+| efSearch | recall@10 vsearch / hnswlib | QPS vsearch | QPS hnswlib | hnswlib ÷ vsearch |
+|---:|---|---:|---:|---:|
+| 10 | 0.937 / 0.932 | 23,511 (22,287–23,867) | 77,673 (74,933–78,889) | 3.3× |
+| 20 | 0.980 / 0.981 | 15,439 (14,870–15,614) | 45,533 (44,578–46,121) | 2.9× |
+| 40 | 0.996 / 0.996 | 9,194 (9,017–9,263) | 26,676 (25,348–26,854) | 2.9× |
+| 160 | 1.000 / 1.000 | 3,053 (2,990–3,218) | 8,868 (8,276–9,038) | 2.9× |
+
+Build: 3.4 s (vsearch) vs 1.5 s (hnswlib).
+
+**Reading.** At equal recall hnswlib answers about 3× as many queries per second (2.75–3.3× at efSearch 10 and 40
+across the seven measurement sets taken that day). Recall per efSearch is the same within 0.005, as expected from the same algorithm with
+different random levels.
+
+**What the gap is made of: one part measured, the rest not yet.** hnswlib's default build uses `-march=native`,
+which turns on its AVX distance code; ours is compiled without it (0 AVX instructions in the module). Rebuilt with
+`HNSWLIB_NO_NATIVE=1` (verified: 0 AVX instructions, against 446), hnswlib is 1.2–1.3× slower, so **AVX accounts for
+about 1.25× of the 3×**. hnswlib without AVX is still **2.3–2.5× faster** than vsearch. Candidates for that remainder,
+none measured yet: its SSE distance code (still on: every x86-64 CPU has SSE; ours is a scalar loop), its memory
+layout (each node's vector and links in one block), and prefetching. Gate B5 (SIMD distances) tests the first.
+
+**Limits of this result.** One small dataset (10k vectors, 128 dims); a virtual machine: single runs vary 10–30%
+in WSL2 whether pinned or not, and absolute QPS moved up to ~15% between sessions on the same day, while medians of
+5 interleaved runs repeated within about 5%. Compare ratios inside one session, not numbers across sessions or
+with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nonative.sh`, then
+`python bench/compare.py` and `python bench/plot.py bench/results/<run>`.
+
 ## Known limits
 
 - **Small datasets so far:** 10,000 and 200,000 vectors. SIFT-1M (gate B5) is where memory, not computation,
@@ -147,11 +187,6 @@ index = vsearch.Index.load("sift.vsh")           # vsearch.FormatError (a ValueE
 On SIFT-small, Python's recall@10 equals the bench's, the answers are equal per query, and the saved files are
 byte-identical.
 
-Against hnswlib (in progress; the write-up and plot come next): `python bench/compare.py` builds both with matched
-settings from `bench/compare_config.json` and times them the same way: one thread each, pinned, the same batch
-call, only queries timed, three interleaved runs in separate processes. It writes recall, QPS (median and range)
-and build time to CSV, with the environment next to them.
-
 Inputs must be float32 and C-contiguous, or `ValueError` says how to fix them; a batch is checked whole before
 anything is added; results are padded with id −1 / distance inf when the index has fewer than k vectors. The Python
 answers are tested bit-for-bit equal to the C++ index's ([ADR 0019](docs/decisions/0019-python-api-contract.md)).
@@ -166,7 +201,8 @@ in parallel, an add runs alone, and a waiting add goes ahead of searches that ar
 Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exact search as ground truth (0002),
 how recall and speed are measured (0004), beam search (0005), HNSW insert and search (0008, 0009), the visited
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
-design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017).
+design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
+Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020).
 
 ## Structure
 
@@ -178,7 +214,8 @@ design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), 
 | `tools/bench.cpp` | The benchmark |
 | `examples/quickstart.cpp` | The README's usage example, run as a test |
 | `python/` | The Python module (pybind11), `vsearch_tools.py` (fvecs / ivecs, recall@k) and the tests; `tools/reference_search.cpp` gives the C++ answers and files they must equal |
-| `bench/` | `compare.py`, the comparison with hnswlib, and its committed settings |
+| `bench/` | `compare.py` (the comparison with hnswlib) and its committed settings, `plot.py`, the no-AVX hnswlib build script |
+| `docs/results/` | Raw results behind the README's comparison: the official run and the WSL2 spread experiment |
 | `scripts/` | Dataset download and generation, the results runner |
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md` | Full results, method and day-by-day measurements |
