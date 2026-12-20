@@ -10,8 +10,8 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time. 137 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan)
-> and MSVC (each also forced to the scalar kernel), a Python job and a clang-format check. Next: the
-> gate B5 run, then parallel build and the hnswlib / FAISS benchmark on SIFT-1M (see Known limits).
+> and MSVC (each also forced to the scalar kernel), a Python job and a clang-format check. Gate B5
+> passed (20 Dec). Next: parallel build and the hnswlib / FAISS benchmark on SIFT-1M (see Known limits).
 
 ## How a search works
 
@@ -144,8 +144,9 @@ different random levels.
 which turns on its AVX distance code; ours is compiled without it (0 AVX instructions in the module). Rebuilt with
 `HNSWLIB_NO_NATIVE=1` (verified: 0 AVX instructions, against 446), hnswlib is 1.2–1.3× slower, so **AVX accounts for
 about 1.25× of the 3×**. hnswlib without AVX is still **2.3–2.5× faster** than vsearch. Candidates for that remainder,
-none measured yet: its SSE distance code (still on: every x86-64 CPU has SSE; ours is a scalar loop), its memory
-layout (each node's vector and links in one block), and prefetching. Gate B5 (SIMD distances) tests the first.
+none measured yet: its SSE distance code (still on: every x86-64 CPU has SSE; ours was a scalar loop then), its
+memory layout (each node's vector and links in one block), and prefetching. Our AVX2 kernels (ADR 0023) since
+addressed the first; the comparison is to be re-run (gate B6).
 
 **Limits of this result.** One small dataset (10k vectors, 128 dims); a virtual machine: single runs vary 10–30%
 in WSL2 whether pinned or not, and absolute QPS moved up to ~15% between sessions on the same day, while medians of
@@ -277,3 +278,4 @@ Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (
 | `docs/results.md` | Full results, method and day-by-day measurements |
 | `docs/retrospective-b-mvp.md` | Gate B-MVP evidence and the retrospective |
 | `docs/retrospective-b4.md` | Gate B4 evidence (fresh clones, Windows and WSL) and the January retrospective |
+| `docs/retrospective-b5.md` | Gate B5 evidence (SIFT-1M, AVX2) and retrospective notes |

@@ -73,4 +73,4 @@ test caught it.
 - Float results on non-integer data change in the last bits compared with the old loop (a different summation
   order). The recall floor (ADR 0021) read 0.8505 / 0.956 / 0.982 under both new kernels, as before.
 - Not done: AVX-512 (this CPU has none), FMA kernels (would need their own scalar twin with `std::fma`), the
-  memory-level-parallelism hypothesis, SIFT-1M numbers under the full method (gate B5's last item).
+  memory-level-parallelism hypothesis. (SIFT-1M under the full method: done since, ADR 0022's update.)

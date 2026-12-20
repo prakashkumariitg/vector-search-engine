@@ -63,8 +63,8 @@ One build, so build time is one sample; search rows are medians of 3 passes over
 - Planted: ids cut to 16 bits (survived, then caught by the new tie check), loader stopping at 524,288 rows
   (caught by both SIFT-1M tests), the size formula missing the vectors (16 save / load tests), the buffer not
   reserved (survives: memory only, shown by the measurement above), a wrong archive hash (script exits 1).
-- Not done yet for B5: AVX2 distances with a scalar fallback and a CPU check, and SIFT-1M numbers repeated under
-  the full method (several runs, interleaved).
+- Not done in this session (both done since): AVX2 distances with a scalar fallback and a CPU check (ADR 0023),
+  and SIFT-1M numbers under the full method (the update below).
 
 ## Update (20 Dec 2026, February session 3): the full method, with the AVX2 kernel
 
