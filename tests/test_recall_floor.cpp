@@ -131,25 +131,25 @@ TEST(RecallFloor, TheGeneratedDataIsBitIdenticalEverywhere) {
 }
 
 // Floors, not exact values: a legitimate change (or a last-bit difference in level drawing between C libraries)
-// may move recall a little; a real regression moves it a lot. Measured with GCC 15.2 (data seed 7, index seed 42):
-// ef 10: 0.8505, ef 24: 0.9560, ef 40: 0.9820. Margin 0.02: index seeds 1-4 on the same data land at most 0.0135
-// below seed 42 (ef 10; 0.004 at ef 24, 0.002 at ef 40), so a healthy graph clears the floor; the planted
-// regressions (efSearch ignored, links trimmed to M/2, simple selection) drop recall by far more than 0.02 (numbers
-// in ADR 0021). Re-measure with DISABLED_SeedSweep before moving a floor, and say why in the commit.
+// may move recall a little; a real regression moves it more. Measured with GCC 15.2 (data seed 7, index seed 42):
+// ef 10: 0.8505, ef 24: 0.9560, ef 40: 0.9820. The margin follows the spread a healthy graph shows at each ef:
+// index seeds 1-4 on the same data land at most 0.0135 / 0.004 / 0.002 below seed 42 at ef 10 / 24 / 40, so the
+// margins are about twice that: 0.025 / 0.008 / 0.005. A flat 0.02 let a real regression through (over-full lists
+// trimmed to half the cap: 0.943 at ef 24); planted regressions and their numbers are in ADR 0021. Re-measure with
+// DISABLED_SeedSweep before moving a floor, and say why in the commit.
 TEST(RecallFloor, RecallStaysAboveTheMeasuredFloor) {
   struct Point {
     std::size_t ef;
-    double measured;
+    double measured, margin;
   };
-  constexpr double kMargin = 0.02;
   const Dataset d = make_dataset(7);
   const auto index = build(d, 42);
   ASSERT_TRUE(index.check().ok());
-  for (const Point p : {Point{10, 0.8505}, Point{24, 0.9560}, Point{40, 0.9820}}) {
+  for (const Point p : {Point{10, 0.8505, 0.025}, Point{24, 0.9560, 0.008}, Point{40, 0.9820, 0.005}}) {
     const double r = recall(index, d, p.ef);
     std::cout << "[ info ] recall@10 at ef " << p.ef << ": " << r << " (measured " << p.measured << ", floor "
-              << p.measured - kMargin << ")\n";
-    EXPECT_GE(r, p.measured - kMargin) << "ef " << p.ef;
+              << p.measured - p.margin << ")\n";
+    EXPECT_GE(r, p.measured - p.margin) << "ef " << p.ef;
   }
 }
 
