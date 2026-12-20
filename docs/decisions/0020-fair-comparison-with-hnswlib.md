@@ -46,5 +46,5 @@ ADR says how they carry over, and what was measured to decide.
   colour; the image carries dataset, settings, runs, CPU, OS, compiler and commit.
 - 13 tests cover the harness and the plot (run order, pinning, timing loop, median and range, thread count,
   build checks, the drawn figure); planted bugs: 11 in session 5, 9 in session 6, all caught.
-- Not covered: other datasets and sizes (200k clustered, 1M), multi-threaded search, memory use. Python CI (session
-  7) will run the tests, not the timings.
+- Not covered: other datasets and sizes (200k clustered, 1M), multi-threaded search, memory use. CI runs the harness
+  and plot tests (ADR 0021), not the timings: those are taken in WSL by the method above.

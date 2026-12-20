@@ -95,6 +95,15 @@ def write_csv(path, fields, rows):
             writer.writerow({k: row[k] for k in fields})
 
 
+def shown_path(path):
+    """A path as recorded in published results: relative to the repository or the home folder, never absolute."""
+    path = pathlib.Path(path).resolve()
+    for root, prefix in ((REPO.resolve(), ""), (pathlib.Path.home().resolve(), "~/")):
+        if path.is_relative_to(root):
+            return prefix + path.relative_to(root).as_posix()
+    return path.name
+
+
 def environment():
     """What the numbers depend on: hardware, OS, compilers and flags, package versions, code version."""
 
@@ -155,7 +164,7 @@ def environment():
                           "cxx_flags_for_build_type": cmake_cache(f"CMAKE_CXX_FLAGS_{(build_type or '').upper()}")},
         "hnswlib_build": "pip from source: setup.py adds -O3 -march=native (SSE/AVX distances) unless "
                          f"HNSWLIB_NO_NATIVE is set (set now: {bool(os.environ.get('HNSWLIB_NO_NATIVE'))})",
-        "hnswlib_nonative_build": (f"{NONATIVE_DIR}: built with HNSWLIB_NO_NATIVE=1 (-O3 only: SSE distances, "
+        "hnswlib_nonative_build": (f"{shown_path(NONATIVE_DIR)}: built with HNSWLIB_NO_NATIVE=1 (-O3 only: SSE distances, "
                                    "no AVX; bench/install_hnswlib_nonative.sh)") if NONATIVE_DIR.exists() else None,
         "git_commit": run(["git", "rev-parse", "HEAD"]),
         "git_dirty": bool(run(["git", "status", "--porcelain", "--untracked-files=no"])),

@@ -1,0 +1,22 @@
+{
+  "date_utc": "2026-12-20T04:52:05+00:00",
+  "cpu": "AMD Ryzen 7 7435HS",
+  "logical_cpus": 16,
+  "os": "Ubuntu 26.04.1 LTS",
+  "kernel": "6.18.58.1-microsoft-standard-WSL2",
+  "wsl": true,
+  "python": "3.14.4",
+  "numpy": "2.5.5",
+  "hnswlib": "0.8.0",
+  "pybind11": "3.1.0",
+  "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "vsearch_build": {
+    "build_type": "Release",
+    "cxx_flags": "",
+    "cxx_flags_for_build_type": "-O3 -DNDEBUG"
+  },
+  "hnswlib_build": "pip from source: setup.py adds -O3 -march=native (SSE/AVX distances) unless HNSWLIB_NO_NATIVE is set (set now: False)",
+  "hnswlib_nonative_build": ".hnswlib-nonative: built with HNSWLIB_NO_NATIVE=1 (-O3 only: SSE distances, no AVX; bench/install_hnswlib_nonative.sh)",
+  "git_commit": "4bf0a3c19710ceb4baa002cf7361093ca45ce5e0",
+  "git_dirty": false
+}

@@ -179,7 +179,7 @@ the pinned `python/requirements.txt`, builds the C++ library and the Python modu
 test. It exits non-zero if any step fails.
 
 ```python
-import numpy as np, vsearch                      # build/ on sys.path; the hnswlib comparison is in progress
+import numpy as np, vsearch                      # build/ on sys.path (scripts/setup_wsl.sh builds it)
 
 index = vsearch.Index(dim=128, metric="l2", m=16, ef_construction=200)
 index.add(np.arange(len(base)), base)            # base: float32, C-contiguous, shape (n, 128)

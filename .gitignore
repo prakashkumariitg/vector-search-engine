@@ -9,7 +9,9 @@ compile_commands.json
 *.ivecs
 *.bvecs
 data/
-results/
+# Raw benchmark output. Not docs/results/: the official runs the README cites are committed there.
+/results/
+bench/results/
 .venv/
 __pycache__/
 .pytest_cache/

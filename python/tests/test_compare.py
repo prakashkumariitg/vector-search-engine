@@ -4,6 +4,7 @@ summary statistics, the files written, and a small end-to-end comparison of both
 import csv
 import importlib.metadata
 import json
+import pathlib
 import shutil
 import sys
 
@@ -60,6 +61,15 @@ def test_environment_records_what_the_numbers_depend_on():
     assert env["numpy"] == importlib.metadata.version("numpy")
     assert env["hnswlib"] == importlib.metadata.version("hnswlib")
     assert "-march=native" in env["hnswlib_build"]
+
+
+def test_published_environment_holds_no_absolute_paths():
+    # environment.json is committed with official results: no home folder or user name in it.
+    text = json.dumps(compare.environment())
+    assert str(pathlib.Path.home()) not in text and str(compare.REPO) not in text
+    assert compare.shown_path(compare.REPO / ".hnswlib-nonative") == ".hnswlib-nonative"
+    assert compare.shown_path(pathlib.Path.home() / "elsewhere" / "x") == "~/elsewhere/x"
+    assert compare.shown_path("/opt/x/y") == "y"
 
 
 @pytest.fixture
