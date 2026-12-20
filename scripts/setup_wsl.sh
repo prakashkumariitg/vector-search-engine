@@ -56,7 +56,7 @@ cmake -S "$CLONE" -B "$CLONE/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DVSEARC
 cmake --build "$CLONE/build" 2>&1 | tee "$CLONE/build/build.log" | tail -1
 warnings=$(grep -ci "warning" "$CLONE/build/build.log" || true)
 echo "compiler warnings: $warnings"
-ctest --test-dir "$CLONE/build" --output-on-failure | tail -3
+ctest --test-dir "$CLONE/build" --output-on-failure | grep -E "tests passed|tests failed|did not run|Disabled"
 (cd "$CLONE" && .venv/bin/python -m pytest -q | tail -3)
 
 step "environment"
