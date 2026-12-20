@@ -1,0 +1,9 @@
+env       GCC 14.2.0; NDEBUG, optimised; 64-bit; 1 logical CPUs usable by this process; searches run on 1 thread; distance kernel avx2 (best here: avx2)
+dataset   data/siftsmall/siftsmall: 10000 base x 128 dims, 100 queries, truth top-100
+index     brute force, build 0.004 s
+search    k=10, 5 timed passes, median 0.0211 s/pass (min 0.0210, max 0.0212)
+speed     4739 QPS, 211.0 us/query (single thread)
+recall@10 1.0000
+recall    @1 1.0000   @10 1.0000   @100 1.0000
+
+process   peak memory 18.1 MiB (whole process, dataset included)

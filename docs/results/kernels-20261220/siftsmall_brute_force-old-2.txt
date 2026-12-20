@@ -1,0 +1,9 @@
+env       GCC 14.2.0; NDEBUG, optimised; 64-bit; 1 logical CPUs usable by this process; searches run on 1 thread
+dataset   data/siftsmall/siftsmall: 10000 base x 128 dims, 100 queries, truth top-100
+index     brute force, build 0.004 s
+search    k=10, 5 timed passes, median 0.1167 s/pass (min 0.1166, max 0.1168)
+speed     857 QPS, 1167.3 us/query (single thread)
+recall@10 1.0000
+recall    @1 1.0000   @10 1.0000   @100 1.0000
+
+process   peak memory 18.1 MiB (whole process, dataset included)

@@ -8,9 +8,10 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > **Status (Gate B4 passed; working toward B5):** HNSW insert and search with the paper's neighbour-selection
 > heuristic; L2, inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
-> zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M. 133 C++ and 80 Python tests;
-> CI on GCC, Clang (ASan + UBSan) and MSVC, a Python job and a clang-format check. Next: AVX2 distances (see Known
-> limits).
+> zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
+> bit-identical scalar fallback, chosen at run time. 137 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan)
+> and MSVC (each also forced to the scalar kernel), a Python job and a clang-format check. Next: SIFT-1M under the
+> full method, and the hnswlib comparison re-run with the new kernels (see Known limits).
 
 ## How a search works
 
@@ -27,6 +28,9 @@ up to M diverse neighbours on each of its layers (paper Algorithm 4), trimming n
 Bigger efSearch: higher recall, more distance computations.
 
 ## Results
+
+> **Measured 16 Dec with the old one-accumulator distance loop**, before the AVX2 kernels: kept as measured. The
+> same build today is 2.5× faster on SIFT-small HNSW search and 5.6× on brute force; see "Distance kernels".
 
 Single thread, recall@10, k = 10. QPS: median of 3 separate runs, with the min–max range. "×" is the speed-up over
 our brute force, measured **in the same interleaved runs**, on the same data, **at that recall**.
@@ -64,10 +68,29 @@ across the 3 runs; on 200k one run in three is consistently ~18–20% faster or 
 included (a whole-process effect, unexplained, reported rather than dropped). Full tables, method and the
 day-by-day measurements: [docs/results.md](docs/results.md); ADR 0017.
 
-## SIFT-1M: first build (scalar)
+## Distance kernels: where the speed comes from
+
+Distances run one of two kernels, chosen at start-up: **AVX2** (8 floats per instruction, 4 accumulators) if the
+CPU and OS support it, else a **scalar** kernel that adds in exactly the same order, so both give bit-identical
+results (tested on 3,612 cases; CI runs the whole suite under each). Only one source file is compiled for AVX2, so
+the same binary runs on any x86-64 CPU. Three kernels timed the same way (pinned, interleaved, 3 runs; identical
+recall and distance counts):
+
+| | old loop (1 accumulator) | 32-lane scalar | AVX2 | AVX2 ÷ old |
+|---|---:|---:|---:|---:|
+| SIFT-small brute force (QPS) | 849 | 2,171 | 4,741 | **5.6×** |
+| SIFT-small HNSW, ef 20, recall 0.980 (QPS) | 18,190 | 32,557 | 46,414 | **2.55×** |
+| SIFT-1M HNSW, ef 80, recall 0.974 (QPS) | 1,937 | 2,321 | 3,532 | **1.82×** |
+
+About half the SIFT-small gain is independent accumulators, not AVX2. At 1M the total is smaller (cache misses),
+but the AVX2 step itself is larger (1.52× vs 1.43×); why is a hypothesis so far. Data and method:
+[docs/results/kernels-20261220](docs/results/kernels-20261220); [ADR 0023](docs/decisions/0023-avx2-distance-kernels.md).
+
+## SIFT-1M: first build (old scalar loop)
 
 The full SIFT-1M (1,000,000 × 128, 10,000 queries), same settings (M 16, efConstruction 200), same Windows build,
-one thread. **One build and medians of 3 passes, not yet the full method above**; repeated runs come with gate B5.
+one thread, the old one-accumulator loop (AVX2 now: 3,532 QPS at ef 80, above). **One build and medians of 3
+passes, not yet the full method above**; repeated runs come with gate B5.
 
 | efSearch | recall@10 | QPS | µs / query | distances / query |
 |---:|---:|---:|---:|---:|
@@ -86,6 +109,9 @@ Details: [ADR 0022](docs/decisions/0022-sift1m-data-and-first-build.md).
 ## Against hnswlib
 
 [hnswlib](https://github.com/nmslib/hnswlib) is the reference HNSW implementation, by the paper's first author.
+> **Measured before our AVX2 kernels** (ours had no SIMD then; the AVX part of the gap was hnswlib's alone). To be
+> re-run with them.
+
 Both libraries were built and searched with the same data and settings and timed the same way
 ([ADR 0020](docs/decisions/0020-fair-comparison-with-hnswlib.md)):
 
@@ -127,10 +153,10 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
 
 - **SIFT-1M measured once so far** (one build, 3-pass medians, scalar); a distance there costs ~1.75× more than
   on SIFT-small because of cache misses. Nothing larger than 1M.
-- **No SIMD:** distances use a scalar loop with one accumulator, so brute force is ~3× slower than it could be and
-  the HNSW-vs-brute-force ratio is flattered. AVX2 with a scalar fallback is planned (gate B5).
-- **hnswlib is ≈ 3× faster** at equal recall on SIFT-small (see "Against hnswlib"); about 1.25× of that is AVX,
-  the rest not yet explained.
+- **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none); the
+  results tables above the "Distance kernels" section predate the kernels.
+- **hnswlib was ≈ 3× faster** at equal recall on SIFT-small before our AVX2 kernels (about 1.25× of that was
+  AVX); the comparison hasn't been re-run since.
 - **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
   drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
 - **Single-threaded insertion; no deletes.** Search is safe from several threads at once (per-thread scratch).
@@ -229,7 +255,7 @@ Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exac
 how recall and speed are measured (0004), beam search (0005), HNSW insert and search (0008, 0009), the visited
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
-Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022).
+Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023).
 
 ## Structure
 

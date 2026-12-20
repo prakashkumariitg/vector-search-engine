@@ -1,0 +1,16 @@
+env       GCC 14.2.0; NDEBUG, optimised; 64-bit; 1 logical CPUs usable by this process; searches run on 1 thread
+dataset   data/siftsmall/siftsmall: 10000 base x 128 dims, 100 queries, truth top-100
+
+index     HNSW (heuristic), m=16 caps 16/32 efConstruction=200 seed=42, build 3.034 s, layers 10000 606 35 1
+check     all 8 rules hold; unreachable from the entry point, per layer: L0 0 L1 0 L2 0 L3 0
+memory    6.71 MiB = 704 B/node: vectors 512, links 143 (17.3 links/node), bookkeeping 8, ids 40; 4 heap blocks for links
+search    k=10, 101 timed passes per row, median pass
+efSearch   recall@k        QPS     us/query     dist/query
+      20     0.9800      18145         55.1          301.6
+      40     0.9960      10887         91.9          482.2
+
+summary   fastest efSearch reaching recall@10 >= 0.95, per (M, efConstruction)
+   M    efC   build s      MiB   B/node     ef    recall      QPS     dist/q
+  16    200      3.03     6.71      704     20    0.9800    18145      301.6
+
+process   peak memory 17.1 MiB (whole process, dataset included)

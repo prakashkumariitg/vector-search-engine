@@ -1,17 +1,16 @@
 # Restart note
 
-- **Last state (20 Dec, February session 1 toward gate B5):** SIFT-1M downloaded (`scripts/download_sift1m.sh`,
-  SHA-256 recorded), checked (`tests/test_sift1m.cpp`: shape, values, brute force = official ground truth on 100
-  sampled queries), built in 1,147 s (M 16, efC 200), 706 B/vector, recall 0.974 at ef 80 / 1,867 QPS (scalar,
-  Windows, one run). Saved to `data/sift/sift-m16-efc200.vsidx` (588 MiB, loads in 2.5 s: use it, don't rebuild).
-  `save` now reserves its buffer (−428 MiB peak); the referee tests check ties. ADR 0022. 133 C++ tests, 80 Python.
-- **Next (gate B5, 20 Feb):** AVX2 L2 / inner-product kernels behind a scalar fallback and a runtime CPU check,
-  tested equal to scalar (say how: tolerance or same summation order); then SIFT-1M recall, QPS, build time and
-  memory under the full method (several interleaved runs), SIFT-small and SIFT-1M before / after. Prediction to
-  test: AVX2 helps SIFT-small more than SIFT-1M (352 vs 202 ns per distance: memory-bound share).
+- **Last state (20 Dec, February session 2 toward gate B5):** AVX2 and scalar distance kernels, bit-identical by
+  design (same 32-lane order, no FMA, `-ffp-contract=off`), picked at run time (CPUID + XGETBV);
+  `VSEARCH_KERNEL=scalar` override, CI runs the suite both ways. Old loop -> AVX2: SIFT-small HNSW 2.55x, brute
+  force 5.6x, SIFT-1M HNSW 1.82x (`docs/results/kernels-20261220`, `scripts/kernel_ab.py`). ADR 0023. 137 C++
+  tests, 80 Python. SIFT-1M index saved at `data/sift/sift-m16-efc200.vsidx` (loads in 2.5 s).
+- **Next (gate B5, 20 Feb, last item):** SIFT-1M recall, QPS, build time and memory per vector under the full
+  method (several interleaved runs, pinned; a fresh build with AVX2 for build time); then the gate run. Also due:
+  re-run the hnswlib comparison in WSL (ours now has AVX2; the README labels the old one).
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.
-- **Open:** the 2.3–2.5× remainder against hnswlib; 3 unreachable layer-1 nodes on SIFT-1M (layer 0: 0); greedy
-  descent untested at scale; ThreadSanitizer (B6); dedupe on insert; format v2; the ~20% whole-process effect on
-  200k. Run clang-format before committing.
+- **Open:** why the AVX2 step is larger at 1M (memory-level parallelism hypothesis: needs counters); the remaining
+  gap to hnswlib; 3 unreachable layer-1 nodes on SIFT-1M; greedy descent untested at scale; ThreadSanitizer (B6);
+  dedupe on insert; format v2. Run clang-format before committing.
