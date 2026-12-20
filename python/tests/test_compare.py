@@ -117,3 +117,9 @@ def test_a_build_is_never_timed_under_the_other_name(tmp_path, tiny_dataset, mon
     monkeypatch.setattr(compare, "NONATIVE_DIR", pathlib.Path(hnswlib.__file__).parent)
     with pytest.raises(RuntimeError, match="hnswlib: hnswlib was loaded from"):
         compare.worker("hnswlib", config)
+
+
+def test_comparing_hnswlib_nonative_needs_its_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(compare, "NONATIVE_DIR", tmp_path / "missing")
+    with pytest.raises(SystemExit, match="install_hnswlib_nonative.sh"):
+        compare.compare({"dataset": "x", "libraries": ["vsearch", "hnswlib-nonative"]}, tmp_path / "out")

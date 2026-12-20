@@ -18,7 +18,7 @@ import plot  # noqa: E402
 def results(tmp_path):
     rows = []
     for library, scale in (("hnswlib", 3.0), ("vsearch", 1.0)):  # hnswlib first in the file on purpose
-        for ef, recall, qps in ((10, 0.93, 20000), (40, 0.99, 8000), (160, 1.0, 3000)):
+        for ef, recall, qps in ((40, 0.99, 8000), (10, 0.93, 20000), (160, 1.0, 3000)):  # not in ef order
             rows.append({"library": library, "ef": ef, "recall": recall, "qps_median": qps * scale,
                          "qps_min": qps * scale * 0.9, "qps_max": qps * scale * 1.1, "build_s_median": 1.0,
                          "build_s_min": 1.0, "build_s_max": 1.0, "runs": 3})
@@ -56,3 +56,16 @@ def test_subtitle_carries_settings_and_environment(results):
     for needle in ("siftsmall", "M=16", "efConstruction=200", "3 interleaved runs", "Test CPU 9000", "WSL2",
                    "abcdef1"):
         assert needle in text, needle
+
+
+def test_the_drawn_figure(results):
+    fig = plot.figure(results)
+    ax = fig.axes[0]
+    assert ax.get_yscale() == "log"
+    lines = {line.get_label(): line for line in ax.lines}
+    for library in ("vsearch", "hnswlib"):
+        line = lines[plot.STYLE[library]["label"]]
+        assert line.get_color() == plot.STYLE[library]["color"]  # the drawn colour is the library's own
+        assert list(line.get_xdata()) == [0.93, 0.99, 1.0]  # points in ef order
+    assert len(ax.collections) >= 2  # one set of min-max bars per library
+    assert ax.get_ylim()[1] >= 60000  # the top point (hnswlib, ef 10) is inside the plot

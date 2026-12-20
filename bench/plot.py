@@ -10,6 +10,7 @@ dataset, settings, runs and environment, so the image is never read without them
 import argparse
 import csv
 import json
+import math
 import pathlib
 
 import matplotlib
@@ -56,7 +57,8 @@ def subtitle(folder):
             f"{env.get('cpu')}, {where}{env.get('os')}, {env.get('compiler')}, commit {str(env.get('git_commit'))[:7]}")
 
 
-def plot(folder, out):
+def figure(folder):
+    """The figure, not yet saved (tests inspect it)."""
     series = read_summary(folder)
     fig, ax = plt.subplots(figsize=(8.0, 5.2), dpi=150)
     fig.patch.set_facecolor(SURFACE)
@@ -76,11 +78,20 @@ def plot(folder, out):
         ax.annotate(style["label"], (x[0], y[0]), xytext=(-8, 0), textcoords="offset points", ha="right",
                     va="center", fontsize=8.5, color=TEXT)
         if library == "vsearch":  # efSearch values on one curve only: enough to read the sweep
-            for p in points:
-                ax.annotate(f"ef {p['ef']:.0f}", (p["recall"], p["qps_median"]), xytext=(4, -11),
-                            textcoords="offset points", fontsize=7, color=TEXT_2)
+            for i, p in enumerate(points):
+                # Below-left keeps a label off the segment leaving its point (the curve falls to the right); the
+                # first point's left is taken by the name, and a point just before a near-vertical drop has room
+                # only on its right.
+                squeezed = 0 < i < len(points) - 1 and all(
+                    abs(points[j]["recall"] - p["recall"]) < 0.003 for j in (i - 1, i + 1))
+                right = i == 0 or squeezed
+                ax.annotate(f"ef {p['ef']:.0f}", (p["recall"], p["qps_median"]), xytext=(5 if right else -5, -10),
+                            textcoords="offset points", ha="left" if right else "right", fontsize=7, color=TEXT_2)
 
     ax.set_yscale("log")
+    lowest = min(p["qps_min"] for pts in series.values() for p in pts)
+    highest = max(p["qps_max"] for pts in series.values() for p in pts)
+    ax.set_ylim(lowest / 1.25, 10 ** math.ceil(math.log10(highest)))  # a labelled tick above the top point
     ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
     ax.yaxis.set_minor_formatter(NullFormatter())
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
@@ -100,9 +111,14 @@ def plot(folder, out):
                  fontsize=11.5, color=TEXT)
     ax.set_title(subtitle(folder), loc="left", fontsize=7.5, color=TEXT_2)
     fig.tight_layout()
+    return fig
+
+
+def plot(folder, out):
+    fig = figure(folder)
     fig.savefig(out, facecolor=SURFACE)
     plt.close(fig)
-    return out
+    return pathlib.Path(out)
 
 
 def main(argv=None):
