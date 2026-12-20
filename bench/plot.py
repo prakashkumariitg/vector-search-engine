@@ -60,8 +60,8 @@ def subtitle(folder):
     threads, build_threads = cfg.get("threads", 1), cfg.get("build_threads", cfg.get("threads", 1))
     how = ("one thread" if threads == build_threads == 1 else
            f"search on {threads} thread{'s' if threads > 1 else ''}, build on {build_threads} threads")
-    return (f"{pathlib.Path(cfg['dataset']).name}, k={cfg['k']}, M={cfg['m']}, efConstruction={cfg['ef_construction']}, "
-            f"{how},\nmedian of {cfg['runs']} interleaved runs (bars: min-max); "
+    return (f"{pathlib.Path(cfg['dataset']).name}, k={cfg['k']}, M={cfg['m']}, efConstruction={cfg['ef_construction']}\n"
+            f"{how}, median of {cfg['runs']} interleaved runs (bars: min-max)\n"
             f"{env.get('cpu')}, {where}{env.get('os')}, {env.get('compiler')}, commit {str(env.get('git_commit'))[:7]}")
 
 
