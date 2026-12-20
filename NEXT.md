@@ -1,14 +1,14 @@
 # Restart note
 
-- **Last state (20 Dec, January session 5 done):** `bench/compare.py` (settings in `bench/compare_config.json`)
-  compares vsearch with hnswlib 0.8.0: matched M 16 / efC 200, one thread each (recorded and tested), pinned,
-  the same batch call, 1 s intervals, 3 interleaved runs. First SIFT-small run (WSL2): equal recall, hnswlib about
-  3x the QPS (ef 10: 60.5k vs 19.4k); hnswlib is built with -march=native (SIMD), ours without. 72 pytest tests.
-- **Next (session 6, Sat 23 Jan):** `bench/plot.py` (recall vs QPS, log axis), README "Against hnswlib", ADR 0020.
-  First look at the run-to-run spread in WSL2 (up to ~30%, vs ~2% pinned on Windows): taskset pins a virtual
-  CPU, not a physical core. Try more runs, or unpinned vs pinned, before reading the plot.
-- **From Windows:** `wsl.exe -d Ubuntu --exec bash FILE` (`wsl.exe -- bash -c` re-expands `$`). Commit before
-  running in WSL: the WSL clone pulls from the Windows repo. Results are in the WSL clone's `bench/results/`.
-- **Open:** ThreadSanitizer for the race plants (B6); prefetching; dedupe on insert; mmap loading / faster checksum
-  (format v2); the ~20% whole-process effect on 200k. Measure via `run_results.py` only. Run clang-format before
-  committing.
+- **Last state (20 Dec, January session 6 done):** README "Against hnswlib" with `docs/compare-siftsmall.png`
+  (`bench/plot.py` from the committed run in `docs/results/compare-siftsmall`), ADR 0020. hnswlib ≈3× our QPS at
+  equal recall in WSL2; AVX explains ~1.25× of it (no-AVX hnswlib still 2.3–2.5× faster). Pinning doesn't cut WSL2
+  noise (`docs/results/wsl2-spread`); config now 5 runs, order rotating. 79 pytest tests.
+- **Next (session 7, Wed 27 Jan):** recall floor test (fixed-seed clustered data, floor = measured − margin) on all
+  three toolchains, and a CI job that builds the Python module and runs pytest on Linux.
+- **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; for the comparison also
+  `bash bench/install_hnswlib_nonative.sh` once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before
+  running in WSL: the WSL clone pulls from the Windows repo.
+- **Open:** what the remaining 2.4× is (SSE, layout, prefetch: B5 tests SIMD); ThreadSanitizer for the race plants
+  (B6); dedupe on insert; mmap loading / faster checksum (format v2); the ~20% whole-process effect on 200k.
+  Run clang-format before committing.
