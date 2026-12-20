@@ -225,3 +225,4 @@ Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md` | Full results, method and day-by-day measurements |
 | `docs/retrospective-b-mvp.md` | Gate B-MVP evidence and the retrospective |
+| `docs/retrospective-b4.md` | Gate B4 evidence (fresh clones, Windows and WSL) and the January retrospective |

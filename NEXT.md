@@ -1,12 +1,15 @@
 # Restart note
 
-- **Last state (20 Dec, January session 7 done):** recall floor test (`tests/test_recall_floor.cpp`, ADR 0021) on
-  all three compilers: integer-generated data, bit-identical everywhere (GitHub's GCC uses FMA by default; a float
-  generator broke there), floors with per-ef margins from a seed sweep; 5 of 6 planted regressions caught. A Python
-  CI job builds the module and runs pytest. 131 C++ tests (1 disabled), 79 Python; five CI jobs green.
-- **Next (Sun 31 Jan, Gate B4):** gate run from a fresh clone (Windows C++ and WSL Python), ADRs, January
-  retrospective, weekly review. See PLAN.md for the gate's checks.
+- **Last state (20 Dec, Gate B4 passed):** fresh clones of `49409fa` on Windows (MinGW GCC 14.2: 131 / 131 with
+  SIFT-small) and WSL (131 C++, 80 Python, ASan clean, plot byte-identical, compare recall 18 / 18); five CI jobs
+  green. The first gate run found the official results git-ignored (fixed: `/results/`, `bench/results/`) and the
+  ASan script failing in hnswlib's own allocation mismatch (one test runs with that check off). Evidence and the
+  January retrospective: `docs/retrospective-b4.md`.
+- **Next:** gate B5 (Sat 20 Feb, PLAN.md): SIFT-1M loads and builds; AVX2 distance with scalar fallback and a
+  runtime CPU check, tested equal to scalar; SIFT-1M recall, QPS, build time and memory per vector recorded.
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
-  once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL.
-- **Open:** the remaining 2.4× against hnswlib (B5 tests SIMD); greedy descent untested at scale; ThreadSanitizer
-  (B6); dedupe on insert; format v2; the ~20% whole-process effect on 200k. Run clang-format before committing.
+  once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
+  `scripts/test_python_asan.sh` whenever Python tests are added.
+- **Open:** the 2.3–2.5× remainder against hnswlib; greedy descent untested at scale; ThreadSanitizer (B6); dedupe
+  on insert; format v2; the ~20% whole-process effect on 200k; hnswlib's new[]/delete mismatch (check upstream).
+  Run clang-format before committing.
