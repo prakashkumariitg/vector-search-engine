@@ -11,8 +11,7 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
 > build (SIFT-1M in 83 s), checked by ThreadSanitizer. 150 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
-> forced to the scalar kernel), a Python job and a clang-format check. Next: the hnswlib / FAISS benchmark on SIFT-1M
-> (see Known limits).
+> forced to the scalar kernel), a Python job and a clang-format check. Next: the gate B6 run (see Known limits).
 
 ## How a search works
 
@@ -160,11 +159,38 @@ efConstruction 200, 3 builds per thread count, interleaved:
 - Raw outputs: [docs/results/build-threads-20261220](docs/results/build-threads-20261220); reproduce with
   `python scripts/build_scaling.py`; [ADR 0025](docs/decisions/0025-parallel-build.md).
 
-## Against hnswlib
+## Against hnswlib and FAISS on SIFT-1M
+
+The same data, M 16, efConstruction 200, the same efSearch sweep and k, the same threads for every library, one
+batch call per pass from Python, warm-up first, each library in its own process, 3 interleaved runs
+([ADR 0026](docs/decisions/0026-sift1m-comparison.md); configs `bench/compare_sift1m*.json`). Every library builds on
+16 threads; search on one thread (pinned) and on 16.
+
+![Recall vs QPS on SIFT-1M, one search thread: vsearch, hnswlib and FAISS](docs/compare-sift1m-1thread.png)
+
+At equal recall (log QPS interpolated between sweep points; `python bench/compare.py --equal-recall FOLDER`):
+
+| recall@10 | vsearch QPS, 1 thread | hnswlib / vsearch | FAISS / vsearch | vsearch QPS, 16 threads | hnswlib / vsearch | FAISS / vsearch |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.90 | 5,039 | 1.30× | 1.43× | 39,960 | 1.17× | 1.35× |
+| 0.95 | 3,241 | 1.33× | 1.48× | 26,117 | 1.15× | 1.40× |
+| 0.97 | 2,537 | 1.39× | 1.45× | 20,697 | 1.14× | 1.37× |
+| 0.99 | 1,458 | 1.45× | 1.51× | 12,255 | 1.14× | 1.39× |
+
+- **hnswlib is 1.3–1.45× faster on one thread, 1.15× on 16; FAISS 1.45–1.5× and 1.4×.** Before our AVX2 kernels
+  hnswlib was ~3× faster (SIFT-small, below). The rest of the gap is per-query cost: hnswlib keeps a node's vector
+  and links together and prefetches the next neighbours; we do neither (not measured yet: the next experiment).
+- Latency, one thread, ef 80 (recall 0.974): p50 / p99 **428 / 719 µs**; hnswlib 309 / 707; FAISS 332 / 660.
+- Build on 16 threads: vsearch 105 s, hnswlib 90 s, FAISS 100 s.
+- The 16-thread plot: [docs/compare-sift1m-16threads.png](docs/compare-sift1m-16threads.png); raw outputs:
+  [docs/results/compare-sift1m-1thread](docs/results/compare-sift1m-1thread),
+  [-16threads](docs/results/compare-sift1m-16threads).
+
+## Against hnswlib on SIFT-small (before the AVX2 kernels)
 
 [hnswlib](https://github.com/nmslib/hnswlib) is the reference HNSW implementation, by the paper's first author.
-> **Measured before our AVX2 kernels** (ours had no SIMD then; the AVX part of the gap was hnswlib's alone). To be
-> re-run with them.
+> **Measured before our AVX2 kernels** (ours had no SIMD then; the AVX part of the gap was hnswlib's alone). Kept
+> as history; the SIFT-1M comparison above is current.
 
 Both libraries were built and searched with the same data and settings and timed the same way
 ([ADR 0020](docs/decisions/0020-fair-comparison-with-hnswlib.md)):
@@ -210,8 +236,8 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
   `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
 - **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none); the
   results tables above the "Distance kernels" section predate the kernels.
-- **hnswlib was ≈ 3× faster** at equal recall on SIFT-small before our AVX2 kernels (about 1.25× of that was
-  AVX); the comparison hasn't been re-run since.
+- **hnswlib and FAISS are faster:** 1.3–1.5× on one thread, 1.15–1.4× on 16, at equal recall on SIFT-1M (no
+  prefetching or vector-with-links layout here yet).
 - **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
   drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
 - **No deletes, and no search during inserts.** Searches run concurrently, and `add_many` builds in parallel, but
@@ -312,7 +338,8 @@ Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exac
 how recall and speed are measured (0004), beam search (0005), HNSW insert and search (0008, 0009), the visited
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
-Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025).
+Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
+comparison with hnswlib and FAISS (0026).
 
 ## Structure
 
