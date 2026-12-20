@@ -1,0 +1,99 @@
+"""bench/compare.py: the fairness rules are code, so they are tested: run order, pinning, the timing loop, the
+summary statistics, the files written, and a small end-to-end comparison of both libraries."""
+
+import csv
+import importlib.metadata
+import json
+import shutil
+import sys
+
+import numpy as np
+import pytest
+
+from conftest import REPO
+from vsearch_tools import write_fvecs, write_ivecs
+
+sys.path.insert(0, str(REPO / "bench"))
+import compare  # noqa: E402
+
+
+def test_runs_alternate_which_library_goes_first():
+    assert compare.schedule(["a", "b"], 4) == [["a", "b"], ["b", "a"], ["a", "b"], ["b", "a"]]
+
+
+def test_runs_are_pinned_with_taskset():
+    assert compare.pinned(["python", "x.py"], 2) == ["taskset", "-c", "2", "python", "x.py"]
+    assert compare.pinned(["python", "x.py"], None) == ["python", "x.py"]
+
+
+def test_qps_counts_queries_over_the_whole_interval():
+    now = [0.0]
+
+    def clock():
+        return now[0]
+
+    def search():  # each pass of 100 queries takes 0.3 s on the fake clock
+        now[0] += 0.3
+
+    qps, queries, seconds = compare.measure_qps(search, 100, 1.0, clock=clock)
+    assert (queries, seconds) == (400, pytest.approx(1.2))  # 4 passes: the first moment past 1 s
+    assert qps == pytest.approx(400 / 1.2)
+
+
+def test_summary_is_median_and_range_per_library_and_ef():
+    rows = [{"library": "x", "ef": 10, "recall": 0.9, "qps": q, "build_s": b} for q, b in ((10, 1.0), (11, 3.0), (30, 2.0))]
+    rows.append({"library": "y", "ef": 10, "recall": 0.8, "qps": 5, "build_s": 1.0})
+    x, y = compare.summarise(rows)
+    assert (x["qps_median"], x["qps_min"], x["qps_max"]) == (11, 10, 30)  # the median, not the mean (17)
+    assert (x["build_s_median"], x["build_s_min"], x["build_s_max"], x["runs"]) == (2.0, 1.0, 3.0, 3)
+    assert (y["library"], y["recall"], y["runs"]) == ("y", 0.8, 1)
+
+
+def test_environment_records_what_the_numbers_depend_on():
+    env = compare.environment()
+    for key in ("cpu", "logical_cpus", "os", "kernel", "python", "compiler", "vsearch_build", "hnswlib_build",
+                "git_commit", "date_utc"):
+        assert env[key] not in (None, ""), key
+    assert env["numpy"] == importlib.metadata.version("numpy")
+    assert env["hnswlib"] == importlib.metadata.version("hnswlib")
+    assert "-march=native" in env["hnswlib_build"]
+
+
+@pytest.fixture
+def tiny_dataset(tmp_path):
+    rng = np.random.default_rng(3)
+    base = rng.standard_normal((3000, 32), dtype=np.float32)
+    queries = rng.standard_normal((60, 32), dtype=np.float32)
+    d = ((queries[:, None, :] - base[None, :, :]) ** 2).sum(axis=2)
+    truth = np.argsort(d, axis=1, kind="stable")[:, :20].astype(np.int32)
+    prefix = tmp_path / "tiny"
+    write_fvecs(f"{prefix}_base.fvecs", base)
+    write_fvecs(f"{prefix}_query.fvecs", queries)
+    write_ivecs(f"{prefix}_groundtruth.ivecs", truth)
+    return str(prefix)
+
+
+def test_end_to_end_both_libraries(tmp_path, tiny_dataset):
+    pytest.importorskip("hnswlib")
+    config = {"dataset": tiny_dataset, "libraries": ["vsearch", "hnswlib"], "k": 10, "m": 8, "ef_construction": 64,
+              "seed": 42, "efs": [10, 200], "runs": 2, "cpu": 0 if shutil.which("taskset") else None,
+              "interval_s": 0.05}
+    out = compare.compare(config, tmp_path / "results")
+    assert json.loads((out / "config.json").read_text())["efs"] == [10, 200]
+    assert json.loads((out / "environment.json").read_text())["hnswlib"]
+
+    with open(out / "runs.csv", newline="") as f:
+        runs = list(csv.DictReader(f))
+    assert len(runs) == 2 * 2 * 2  # libraries x runs x efs
+    firsts = [r["library"] for r in runs if r["position"] == "0" and r["ef"] == "10"]
+    assert firsts == ["vsearch", "hnswlib"]  # run 1 starts with vsearch, run 2 with hnswlib
+    for r in runs:
+        assert float(r["seconds"]) >= 0.05 and int(r["queries"]) % 60 == 0 and float(r["qps"]) > 0
+
+    with open(out / "summary.csv", newline="") as f:
+        summary = {(r["library"], int(r["ef"])): r for r in csv.DictReader(f)}
+    for library in ("vsearch", "hnswlib"):
+        low, high = float(summary[library, 10]["recall"]), float(summary[library, 200]["recall"])
+        assert high >= 0.99, f"{library}: recall {high} at ef 200 (is ef reaching the search?)"
+        assert high > low, f"{library}: ef 10 and ef 200 give the same recall {low}"
+        assert int(summary[library, 10]["runs"]) == 2

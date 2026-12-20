@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""vsearch against hnswlib, measured the same way (ANN-Benchmarks method, ADR 0017 rules). Linux / WSL only.
+
+    python bench/compare.py [--config bench/compare_config.json] [--out bench/results] [--runs N] [--cpu C]
+                            [--interval S] [--data PREFIX]
+
+Fairness, enforced here rather than promised:
+  * the same float32 arrays, matched parameters (M, efConstruction, the ef sweep, k), the same seed value;
+  * one thread each: hnswlib gets num_threads=1 for build and search; every run is pinned to one CPU (taskset);
+  * the same batch API: one call per pass with all queries, so Python's per-call cost is paid alike;
+  * only queries are timed (build time reported apart); one untimed warm-up pass per ef; each ef is timed over
+    passes repeated until --interval seconds have passed (a 100-query pass lasts milliseconds: too short alone);
+  * every (library, run) is a separate process; runs are interleaved with the order alternating (A B, B A, ...),
+    so drift and background load hit both libraries.
+Output, in a new folder under --out: runs.csv (every run), summary.csv (median and min-max QPS per ef), the
+config used and environment.json (CPU, kernel, compilers and flags, package versions, git commit).
+"""
+import argparse
+import csv
+import datetime
+import importlib.metadata
+import json
+import os
+import pathlib
+import platform
+import statistics
+import subprocess
+import sys
+import time
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+DEFAULT_CONFIG = REPO / "bench" / "compare_config.json"
+BUILD_DIR = pathlib.Path(os.environ.get("VSEARCH_BUILD_DIR", REPO / "build"))
+
+RUN_FIELDS = ["library", "run", "position", "ef", "recall", "qps", "queries", "seconds", "build_s", "load_before"]
+SUMMARY_FIELDS = ["library", "ef", "recall", "qps_median", "qps_min", "qps_max", "build_s_median", "build_s_min",
+                  "build_s_max", "runs"]
+
+
+# --- pieces with tests (python/tests/test_compare.py) -----------------------------------------------------------
+
+
+def schedule(libraries, runs):
+    """Run order: run 0 in the given order, run 1 reversed, and so on, so neither library always goes first."""
+    return [list(libraries) if r % 2 == 0 else list(reversed(libraries)) for r in range(runs)]
+
+
+def pinned(cmd, cpu):
+    """The command, pinned to one logical CPU with taskset (None: unpinned)."""
+    return cmd if cpu is None else ["taskset", "-c", str(cpu)] + list(cmd)
+
+
+def measure_qps(search, n_queries, min_seconds, clock=time.perf_counter):
+    """Calls search() (one pass over n_queries) until min_seconds have passed. Returns (qps, queries, seconds)."""
+    passes = 0
+    start = clock()
+    while True:
+        search()
+        passes += 1
+        elapsed = clock() - start
+        if elapsed >= min_seconds:
+            return passes * n_queries / elapsed, passes * n_queries, elapsed
+
+
+def summarise(rows):
+    """Per (library, ef): recall, and median / min / max of QPS and build time over runs, from runs.csv rows."""
+    groups = {}
+    for row in rows:
+        groups.setdefault((row["library"], int(row["ef"])), []).append(row)
+    out = []
+    for (library, ef), group in sorted(groups.items()):
+        qps = [float(r["qps"]) for r in group]
+        build = [float(r["build_s"]) for r in group]
+        recalls = sorted({float(r["recall"]) for r in group})
+        if len(recalls) > 1:  # both builds are deterministic: a difference means something changed between runs
+            print(f"WARNING: {library} ef {ef}: recall differs between runs: {recalls}", file=sys.stderr)
+        out.append({"library": library, "ef": ef, "recall": statistics.median(float(r["recall"]) for r in group),
+                    "qps_median": statistics.median(qps), "qps_min": min(qps), "qps_max": max(qps),
+                    "build_s_median": statistics.median(build), "build_s_min": min(build),
+                    "build_s_max": max(build), "runs": len(group)})
+    return out
+
+
+def write_csv(path, fields, rows):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: row[k] for k in fields})
+
+
+def environment():
+    """What the numbers depend on: hardware, OS, compilers and flags, package versions, code version."""
+
+    def run(cmd):
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=30, cwd=REPO).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    def cpu_model():
+        try:
+            for line in open("/proc/cpuinfo", encoding="utf-8"):
+                if line.startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+        except OSError:
+            pass
+        return platform.processor() or None
+
+    def os_name():
+        try:
+            for line in open("/etc/os-release", encoding="utf-8"):
+                if line.startswith("PRETTY_NAME="):
+                    return line.split("=", 1)[1].strip().strip('"')
+        except OSError:
+            pass
+        return platform.platform()
+
+    def cmake_cache(key):
+        try:
+            for line in open(BUILD_DIR / "CMakeCache.txt", encoding="utf-8"):
+                if line.startswith(key + ":"):
+                    return line.split("=", 1)[1].strip()
+        except OSError:
+            pass
+        return None
+
+    def version(package):
+        try:
+            return importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            return None
+
+    build_type = cmake_cache("CMAKE_BUILD_TYPE")
+    return {
+        "date_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "cpu": cpu_model(),
+        "logical_cpus": os.cpu_count(),
+        "os": os_name(),
+        "kernel": platform.release(),
+        "wsl": "microsoft" in platform.release().lower(),
+        "python": platform.python_version(),
+        "numpy": version("numpy"),
+        "hnswlib": version("hnswlib"),
+        "pybind11": version("pybind11"),
+        "compiler": ((run(["g++", "--version"]) or "").splitlines() or [None])[0],
+        "vsearch_build": {"build_type": build_type,
+                          "cxx_flags": cmake_cache("CMAKE_CXX_FLAGS"),
+                          "cxx_flags_for_build_type": cmake_cache(f"CMAKE_CXX_FLAGS_{(build_type or '').upper()}")},
+        "hnswlib_build": "pip from source: setup.py adds -O3 -march=native (SSE/AVX distances) unless "
+                         f"HNSWLIB_NO_NATIVE is set (set now: {bool(os.environ.get('HNSWLIB_NO_NATIVE'))})",
+        "git_commit": run(["git", "rev-parse", "HEAD"]),
+        "git_dirty": bool(run(["git", "status", "--porcelain", "--untracked-files=no"])),
+    }
+
+
+# --- one (library, run): a separate process --------------------------------------------------------------------
+
+
+def worker(library, config):
+    """Builds one library's index and times the ef sweep. Prints one JSON line: build time and rows."""
+    sys.path.insert(0, str(BUILD_DIR))
+    sys.path.insert(0, str(REPO / "python"))
+    import numpy as np
+    from vsearch_tools import read_fvecs, read_ivecs, recall_at_k
+
+    prefix = config["dataset"] if os.path.isabs(config["dataset"]) else str(REPO / config["dataset"])
+    base, queries = read_fvecs(f"{prefix}_base.fvecs"), read_fvecs(f"{prefix}_query.fvecs")
+    truth = read_ivecs(f"{prefix}_groundtruth.ivecs")
+    k, m, efc, seed = config["k"], config["m"], config["ef_construction"], config["seed"]
+    ids = np.arange(len(base))
+
+    start = time.perf_counter()
+    if library == "vsearch":
+        import vsearch
+
+        index = vsearch.Index(base.shape[1], metric="l2", m=m, ef_construction=efc, seed=seed)
+        index.add(ids, base)
+
+        def searcher(ef):
+            return lambda: index.search(queries, k=k, ef=ef)[0]
+    elif library == "hnswlib":
+        import hnswlib
+
+        index = hnswlib.Index(space="l2", dim=base.shape[1])
+        index.init_index(max_elements=len(base), M=m, ef_construction=efc, random_seed=seed)
+        index.set_num_threads(1)
+        index.add_items(base, ids, num_threads=1)
+
+        def searcher(ef):
+            index.set_ef(ef)
+            return lambda: index.knn_query(queries, k=k, num_threads=1)[0]
+    else:
+        raise ValueError(f"unknown library {library}")
+    build_s = time.perf_counter() - start
+
+    rows = []
+    for ef in config["efs"]:
+        search = searcher(ef)
+        found = search()  # warm-up pass, untimed; its answers give recall (search is deterministic)
+        qps, n, seconds = measure_qps(search, len(queries), config["interval_s"])
+        rows.append({"ef": ef, "recall": recall_at_k(found, truth, k), "qps": qps, "queries": n, "seconds": seconds})
+    print(json.dumps({"library": library, "build_s": build_s, "rows": rows}))
+
+
+# --- the whole comparison --------------------------------------------------------------------------------------
+
+
+def load_average():
+    return round(100.0 * os.getloadavg()[0] / (os.cpu_count() or 1), 1) if hasattr(os, "getloadavg") else None
+
+
+def compare(config, out_root):
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    name = pathlib.Path(config["dataset"]).name
+    out = pathlib.Path(out_root) / f"{name}-{stamp}"
+    out.mkdir(parents=True)
+    (out / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    env = environment()
+    (out / "environment.json").write_text(json.dumps(env, indent=2) + "\n", encoding="utf-8")
+    print(f"{env['cpu']}; {env['os']}; kernel {env['kernel']}; pinned to CPU {config['cpu']}; "
+          f"{config['runs']} runs, {config['interval_s']} s per ef; results in {out}")
+
+    rows = []
+    for run, order in enumerate(schedule(config["libraries"], config["runs"])):
+        for position, library in enumerate(order):
+            load = load_average()
+            cmd = pinned([sys.executable, str(pathlib.Path(__file__).resolve()), "--worker", library,
+                          "--worker-config", str(out / "config.json")], config["cpu"])
+            done = subprocess.run(cmd, check=True, capture_output=True, text=True)
+            result = json.loads(done.stdout.strip().splitlines()[-1])
+            print(f"run {run + 1} {library:8s} build {result['build_s']:6.2f} s, load before {load}%"
+                  + ("  (high load)" if load is not None and load > 25 else ""))
+            for r in result["rows"]:
+                rows.append({"library": library, "run": run + 1, "position": position, "build_s": result["build_s"],
+                             "load_before": load, **r})
+    write_csv(out / "runs.csv", RUN_FIELDS, rows)
+    summary = summarise(rows)
+    write_csv(out / "summary.csv", SUMMARY_FIELDS, summary)
+
+    print(f"\n| library | ef | recall@{config['k']} | QPS median (min-max) | build s median |")
+    print("|---|---:|---:|---:|---:|")
+    for s in summary:
+        print(f"| {s['library']} | {s['ef']} | {s['recall']:.4f} | {s['qps_median']:,.0f} "
+              f"({s['qps_min']:,.0f}-{s['qps_max']:,.0f}) | {s['build_s_median']:.2f} |")
+    return out
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--config", default=str(DEFAULT_CONFIG))
+    parser.add_argument("--out", default=str(REPO / "bench" / "results"))
+    parser.add_argument("--runs", type=int)
+    parser.add_argument("--cpu", type=int, help="logical CPU to pin to; -1: unpinned")
+    parser.add_argument("--interval", type=float, help="seconds of timed passes per ef")
+    parser.add_argument("--data", help="dataset prefix, e.g. data/siftsmall/siftsmall")
+    parser.add_argument("--worker", help=argparse.SUPPRESS)
+    parser.add_argument("--worker-config", help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+
+    if args.worker:
+        worker(args.worker, json.loads(pathlib.Path(args.worker_config).read_text(encoding="utf-8")))
+        return
+    config = json.loads(pathlib.Path(args.config).read_text(encoding="utf-8"))
+    config.pop("comment", None)
+    for key, value in (("runs", args.runs), ("cpu", args.cpu), ("interval_s", args.interval), ("dataset", args.data)):
+        if value is not None:
+            config[key] = value
+    if config["cpu"] == -1:
+        config["cpu"] = None
+    compare(config, args.out)
+
+
+if __name__ == "__main__":
+    main()
