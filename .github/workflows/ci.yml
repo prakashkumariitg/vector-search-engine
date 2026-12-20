@@ -7,6 +7,8 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    env:
+      TSAN_OPTIONS: halt_on_error=1  # the first race fails the test (read only by the TSan build)
     strategy:
       fail-fast: false
       matrix:
@@ -23,12 +25,22 @@ jobs:
             os: windows-latest
             cxx: cl
             flags: ""
+          # Concurrent search (ADR 0024): reports any data race the tests reach, even one that gave right answers.
+          - name: clang, ThreadSanitizer
+            os: ubuntu-latest
+            cxx: clang++
+            flags: -DCMAKE_BUILD_TYPE=RelWithDebInfo -DVSEARCH_TSAN=ON
     steps:
       - uses: actions/checkout@v4
       # Recorded because it changes float results (FMA fuses a * b + c into one rounding); see test_recall_floor.cpp.
       - name: Compiler target defaults
         if: runner.os == 'Linux'
         run: echo | ${{ matrix.cxx }} -dM -E -x c++ - | grep -E "__FMA__|__AVX2?__|__SSE4_2__" || echo "no FMA / AVX / SSE4.2 by default"
+      # TSan maps memory at fixed places; the runners' newer kernels randomise mappings over more bits than it allows
+      # and it aborts at start ("unexpected memory mapping"). 28 bits is the usual fix.
+      - name: Allow ThreadSanitizer's memory layout
+        if: contains(matrix.flags, 'VSEARCH_TSAN')
+        run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Configure
         run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} ${{ matrix.flags }}
       - name: Build

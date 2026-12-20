@@ -5,13 +5,14 @@
 An approximate nearest-neighbour search library in C++20, written from scratch around an HNSW graph index (Malkov
 & Yashunin, 2016) and checked against exact brute-force search at every step.
 
-> **Status (Gate B4 passed; working toward B5):** HNSW insert and search with the paper's neighbour-selection
+> **Status (Gate B5 passed; working toward B6):** HNSW insert and search with the paper's neighbour-selection
 > heuristic; L2, inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
-> bit-identical scalar fallback, chosen at run time. 137 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan)
-> and MSVC (each also forced to the scalar kernel), a Python job and a clang-format check. Gate B5
-> passed (20 Dec). Next: parallel build and the hnswlib / FAISS benchmark on SIFT-1M (see Known limits).
+> bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M), checked by
+> ThreadSanitizer. 144 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
+> forced to the scalar kernel), a Python job and a clang-format check. Next: parallel build and the hnswlib / FAISS
+> benchmark on SIFT-1M (see Known limits).
 
 ## How a search works
 
@@ -110,6 +111,32 @@ the method above: 3 separate runs, pinned, interleaved, each building its own in
   `bash scripts/download_sift1m.sh`. Raw outputs: [docs/results/sift1m-20261220](docs/results/sift1m-20261220);
   [ADR 0022](docs/decisions/0022-sift1m-data-and-first-build.md).
 
+## Concurrent search
+
+`index.search_many(queries, k, ef, threads)` searches a block of queries on several threads; each answer equals
+`search` exactly. Searches only read the index; each borrows its own visited table from a small pool. SIFT-1M,
+same saved index, 3 interleaved runs per thread count (unpinned; identical recall and distances for every count):
+
+| threads | ef 40 (recall 0.927) | ef 80 (0.974) | ef 200 (0.996) |
+|---:|---:|---:|---:|
+| 1 | 5,243 QPS | 2,882 QPS | 1,296 QPS |
+| 4 | 3.20× | 3.23× | 3.26× |
+| 8 (one per core) | 5.26× | 5.43× | 5.45× |
+| 16 (two per core, SMT) | **7.71×** (40,425 QPS) | **7.95×** (22,902 QPS) | **8.00×** (10,371 QPS) |
+
+- Below linear on 8 cores and +46–48% from SMT: threads spend much of their time waiting on random memory reads,
+  which a core's second thread fills (not bandwidth: ~17 GB/s at 16 threads, ef 80). Clock speed falling as more
+  cores work is a likely part; not measured.
+- Latency on one thread, each query timed alone, ef 80: **p50 341 µs, p99 653 µs**.
+- The pool replaced a `thread_local` table, which crashed MinGW builds when threads exited (reproduced in 20 lines
+  without this project's code); it costs nothing measurable (−0.5%, inside the noise).
+- ThreadSanitizer runs the whole suite in CI. A planted lost-update race passed the answer checks 7 times in 10;
+  TSan reported it every time.
+- Raw outputs: [docs/results/threads-20261220](docs/results/threads-20261220); reproduce with
+  `python scripts/thread_scaling.py --load-index FILE`; [ADR 0024](docs/decisions/0024-concurrent-search.md).
+  The 1-thread numbers here are lower than the pinned SIFT-1M table above: unpinned, another session (both
+  binaries measured 3,1xx QPS pinned today against 3,511 then).
+
 ## Against hnswlib
 
 [hnswlib](https://github.com/nmslib/hnswlib) is the reference HNSW implementation, by the paper's first author.
@@ -156,14 +183,16 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
 
 ## Known limits
 
-- **Nothing larger than SIFT-1M,** and one thread: build takes ~10 minutes at 1M (parallel build is gate B6).
+- **Nothing larger than SIFT-1M,** and a single-threaded build: ~10 minutes at 1M (parallel build is gate B6).
+  `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
 - **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none); the
   results tables above the "Distance kernels" section predate the kernels.
 - **hnswlib was ≈ 3× faster** at equal recall on SIFT-small before our AVX2 kernels (about 1.25× of that was
   AVX); the comparison hasn't been re-run since.
 - **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
   drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
-- **Single-threaded insertion; no deletes.** Search is safe from several threads at once (per-thread scratch).
+- **Single-threaded insertion; no deletes.** Search is safe from several threads at once, but not during an
+  insert (the Python module enforces that with a reader-writer lock).
 - **Inner product** leaves short vectors poorly linked (measured: 58 of 1,500 unreachable); prefer cosine.
   **Duplicates:** ≥ 2M identical vectors form a closed island (dedupe on insert).
 - **Loading reads the whole file into memory** (peak ≈ 2× the file); memory-mapping is the next step at scale.
@@ -180,7 +209,8 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
   bit-identical on every toolchain, checksum-tested), recall@10 at efSearch 10 / 24 / 40 must stay above the
   measured value minus a margin of about twice the spread healthy graphs show (ADR 0021). It catches efSearch
   ignored, links trimmed, efConstruction ignored and simple selection in place of the heuristic.
-- **Sanitizers and three compilers** in CI; warnings are errors. A fifth CI job builds the Python module and runs
+- **Sanitizers and three compilers** in CI; warnings are errors. ThreadSanitizer runs the whole suite, including
+  tests where 8 threads search one index and must get the single-threaded answers. A fifth CI job builds the Python module and runs
   pytest on Linux (the SIFT-small tests skip there, as in the C++ jobs; they run in WSL).
 
 ## Usage
@@ -259,7 +289,7 @@ Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exac
 how recall and speed are measured (0004), beam search (0005), HNSW insert and search (0008, 0009), the visited
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
-Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023).
+Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024).
 
 ## Structure
 

@@ -1,14 +1,13 @@
 # Restart note
 
-- **Last state (20 Dec, Gate B5 passed):** fresh clones of `4ee0d61`: Windows (both datasets via the scripts, 137 /
-  137 with AVX2 and forced scalar, SIFT-1M built / saved / loaded with recall and distances identical to the
-  committed results) and WSL (137 C++, 80 Python, ASan clean, plot byte-identical, compare recall 18 / 18). Clone's
-  SIFT-1M build 695 s pinned vs recorded 576 (+21%; search not slower; cause not established). Evidence and notes:
-  `docs/retrospective-b5.md`.
-- **Next: gate B6 (28 Mar, PLAN.md):** parallel build with per-node locks and concurrent search; ThreadSanitizer in
-  CI; fair SIFT-1M benchmark against hnswlib and FAISS IndexHNSWFlat (same threads, same sweep, warm cache, configs
-  committed); recall-QPS Pareto plot, p50 / p99. The minimum version and safe stopping point. No day-by-day plan
-  exists for it yet.
+- **Last state (20 Dec, February session 4, gate B6 part 1):** concurrent search done: `search_many`, a pool of
+  visited tables in place of `thread_local` (MinGW crashed on thread exit; ADR 0024), concurrency tests, TSan CMake
+  option and CI job, bench `--threads` and p50 / p99 latency lines, `scripts/thread_scaling.py`. SIFT-1M: 8.0× on
+  16 threads at ef 80 (22,902 QPS), p50 341 / p99 653 µs. Results: `docs/results/threads-20261220`.
+- **Next: parallel build (gate B6 part 2):** insert from several threads with per-node locks (hnswlib style: a
+  lock per node's link list, a global lock for the entry point / max level), TSan-clean; recall and the invariant
+  checker against the single-threaded build (not bit-identical: insertion order changes); build time by threads
+  under the full method. Then hnswlib + FAISS on SIFT-1M, the Pareto plot, and the gate.
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.

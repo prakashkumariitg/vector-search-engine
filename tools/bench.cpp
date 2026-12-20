@@ -3,7 +3,7 @@
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
 //                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
 //                 [--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]
-//                 [--kernel scalar|avx2] [--queries N]
+//                 [--kernel scalar|avx2] [--queries N] [--threads N]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
@@ -66,6 +66,7 @@ struct Options {
   std::string load_index;
   std::string kernel;       // empty: the start-up choice (best, or VSEARCH_KERNEL)
   std::size_t queries = 0;  // 0: all; else the first N queries (and their ground-truth rows)
+  std::size_t threads = 1;  // HNSW only: timed passes use search_many on this many threads (ADR 0024)
 };
 
 std::vector<std::size_t> parse_list(const std::string& text) {
@@ -85,7 +86,7 @@ std::vector<std::size_t> parse_list(const std::string& text) {
                "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
                "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
                "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE] [--kernel "
-               "scalar|avx2] [--queries N]\n",
+               "scalar|avx2] [--queries N] [--threads N]\n",
                why);
   std::exit(2);
 }
@@ -113,10 +114,13 @@ Options parse(int argc, char** argv) {
     else if (a == "--load-index") o.load_index = value();
     else if (a == "--kernel") o.kernel = value();
     else if (a == "--queries") o.queries = std::stoul(value());
+    else if (a == "--threads") o.threads = std::stoul(value());
     else usage(("unknown argument " + a).c_str());
     // clang-format on
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
+  if (o.threads == 0) usage("--threads must be at least 1");
+  if (o.threads > 1 && o.index != "hnsw") usage("--threads needs --index hnsw");
   if (o.selection != "heuristic" && o.selection != "simple") usage("--selection must be heuristic or simple");
   if (!o.kernel.empty() && o.kernel != "scalar" && o.kernel != "avx2") usage("--kernel must be scalar or avx2");
   if (o.index == "nsw" && (o.ms.size() != 1 || o.efcs.size() != 1)) usage("nsw takes one --m and one --efc");
@@ -145,7 +149,7 @@ double peak_process_mib() {
 
 // What built this binary, printed with every run so a saved output says how its numbers were made (ADR 0017).
 // Returns false for builds whose timings mean nothing (asserts on, unoptimised, or sanitizers).
-bool print_environment() {
+bool print_environment(std::size_t threads) {
 #if defined(__clang__)
   const std::string compiler = std::string("Clang ") + __clang_version__;
 #elif defined(__GNUC__)
@@ -179,10 +183,11 @@ bool print_environment() {
 #endif
 #endif
   std::printf(
-      "env       %s; %s; %zu-bit; %u logical CPUs usable by this process; searches run on 1 thread; "
+      "env       %s; %s; %zu-bit; %u logical CPUs usable by this process; searches run on %zu thread%s; "
       "distance kernel %s (best here: %s)\n",
-      compiler.c_str(), build.c_str(), sizeof(void*) * 8, std::thread::hardware_concurrency(),
-      vsearch::kernel_name(vsearch::active_kernel()), vsearch::kernel_name(vsearch::best_kernel()));
+      compiler.c_str(), build.c_str(), sizeof(void*) * 8, std::thread::hardware_concurrency(), threads,
+      threads == 1 ? "" : "s", vsearch::kernel_name(vsearch::active_kernel()),
+      vsearch::kernel_name(vsearch::best_kernel()));
   if (!timing_ok) std::fprintf(stderr, "WARNING: not a Release build: timings below are not representative\n");
   return timing_ok;
 }
@@ -196,7 +201,7 @@ int main(int argc, char** argv) try {
   if (!opt.kernel.empty()) {  // throws if this CPU can't run it
     vsearch::set_kernel(opt.kernel == "avx2" ? vsearch::Kernel::kAvx2 : vsearch::Kernel::kScalar);
   }
-  print_environment();
+  print_environment(opt.threads);
   const auto base = vsearch::read_fvecs(opt.prefix + "_base.fvecs");
   // --queries N keeps the first N queries and their ground-truth rows: for runs that would be too long with all of
   // them (brute force on SIFT-1M: ~210 s per pass). QPS is a per-query rate, so a sample estimates it.
@@ -239,6 +244,40 @@ int main(int argc, char** argv) try {
     t.min = secs.front();
     t.max = secs.back();
     return t;
+  };
+  // As time_passes, for a whole batch at once (search_many on several threads): one warm-up, then timed batches.
+  auto time_batches = [&](auto&& batch) {
+    batch();
+    Timed t{};
+    std::vector<double> secs;
+    for (int r = 0; r < opt.repeats; ++r) {
+      const auto start = Clock::now();
+      t.results = batch();
+      secs.push_back(seconds_since(start));
+    }
+    std::sort(secs.begin(), secs.end());
+    t.median = secs[secs.size() / 2];
+    t.min = secs.front();
+    t.max = secs.back();
+    return t;
+  };
+  // Per-query latency: one pass with every query timed on its own (after the passes above warmed the caches).
+  struct Latency {
+    double p50, p99, max;
+  };
+  auto query_latencies = [&](auto&& search) {
+    std::vector<double> us(queries.rows);
+    for (std::size_t q = 0; q < queries.rows; ++q) {
+      const auto start = Clock::now();
+      const auto r = search(queries.row(q));
+      us[q] = 1e6 * seconds_since(start);
+      if (r.empty()) us[q] = -1;  // keeps the result alive; never true here (k >= 1, index not empty)
+    }
+    std::sort(us.begin(), us.end());
+    auto at = [&](double p) {
+      return us[std::min(us.size() - 1, static_cast<std::size_t>(p * static_cast<double>(us.size())))];
+    };
+    return Latency{at(0.50), at(0.99), us.back()};
   };
   const double nq = static_cast<double>(queries.rows);
   std::vector<std::vector<vsearch::SearchResult>> deep;  // top-(truth depth), for --save-truth
@@ -338,8 +377,15 @@ int main(int argc, char** argv) try {
                   0,
                   0,
                   0};
+        std::vector<std::pair<std::size_t, Latency>> latencies;
         for (const std::size_t ef : opt.efs) {
-          const Timed t = time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); });
+          const Timed t =
+              opt.threads == 1
+                  ? time_passes([&](std::span<const float> q) { return index.search(q, opt.k, ef); })
+                  : time_batches([&] {
+                      return index.search_many(std::span<const float>(queries.values).first(queries.rows * queries.dim),
+                                               opt.k, ef, opt.threads);
+                    });
           std::size_t work = 0;
           for (std::size_t q = 0; q < queries.rows; ++q) {
             vsearch::SearchStats stats;
@@ -351,7 +397,12 @@ int main(int argc, char** argv) try {
           std::printf("%8zu %10.4f %10.0f %12.1f %14.1f\n", ef, recall, qps, 1e6 * t.median / nq, dist);
           if (recall >= 0.95 && qps > best.qps)
             best = {prm.m, prm.ef_construction, build_s, best.mib, best.bytes_per_node, ef, recall, qps, dist};
+          latencies.push_back(
+              {ef, query_latencies([&](std::span<const float> q) { return index.search(q, opt.k, ef); })});
         }
+        for (const auto& [ef, l] : latencies)
+          std::printf("latency   ef %zu: p50 %.1f us, p99 %.1f us, max %.1f us (each query timed alone, one thread)\n",
+                      ef, l.p50, l.p99, l.max);
         summary.push_back(best);
         if (&m == &opt.ms.back() && &efc == &opt.efcs.back()) {
           deep.resize(queries.rows);
