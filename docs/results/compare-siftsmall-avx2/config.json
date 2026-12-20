@@ -1,0 +1,23 @@
+{
+  "dataset": "data/siftsmall/siftsmall",
+  "libraries": [
+    "vsearch",
+    "hnswlib",
+    "hnswlib-nonative"
+  ],
+  "k": 10,
+  "m": 16,
+  "ef_construction": 200,
+  "seed": 42,
+  "efs": [
+    10,
+    16,
+    20,
+    40,
+    80,
+    160
+  ],
+  "runs": 3,
+  "cpu": 2,
+  "interval_s": 1.0
+}

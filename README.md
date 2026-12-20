@@ -5,13 +5,14 @@
 An approximate nearest-neighbour search library in C++20, written from scratch around an HNSW graph index (Malkov
 & Yashunin, 2016) and checked against exact brute-force search at every step.
 
-> **Status (Gate B5 passed; working toward B6):** HNSW insert and search with the paper's neighbour-selection
+> **Status (Gate B6 passed: the minimum version; working toward B7):** HNSW insert and search with the paper's neighbour-selection
 > heuristic; L2, inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
-> build (SIFT-1M in 83 s), checked by ThreadSanitizer. 150 C++ and 80 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
-> forced to the scalar kernel), a Python job and a clang-format check. Next: the gate B6 run (see Known limits).
+> build (SIFT-1M in 83 s), checked by ThreadSanitizer. 150 C++ and 94 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
+> forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
+> [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md).
 
 ## How a search works
 
@@ -190,7 +191,9 @@ At equal recall (log QPS interpolated between sweep points; `python bench/compar
 
 [hnswlib](https://github.com/nmslib/hnswlib) is the reference HNSW implementation, by the paper's first author.
 > **Measured before our AVX2 kernels** (ours had no SIMD then; the AVX part of the gap was hnswlib's alone). Kept
-> as history; the SIFT-1M comparison above is current.
+> as history; the SIFT-1M comparison above is current. Re-run with the kernels at gate B6
+> ([results](docs/results/compare-siftsmall-avx2)): hnswlib's lead is now 1.19–1.42× at equal recall (was ~3×), and
+> hnswlib without `-march=native` is level with us (1.00–1.21×).
 
 Both libraries were built and searched with the same data and settings and timed the same way
 ([ADR 0020](docs/decisions/0020-fair-comparison-with-hnswlib.md)):
