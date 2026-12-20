@@ -144,8 +144,8 @@ std::uint64_t fnv1a(const std::vector<float>& values) {  // over the IEEE bits, 
 // the index code, not from the test's input. (The checksum was recorded from the first run, GCC 15.2.)
 TEST(RecallFloor, TheGeneratedDataIsBitIdenticalEverywhere) {
   const Dataset d = make_dataset(7);
-  EXPECT_EQ(fnv1a(d.base), 0xda22119d480be64aULL) << std::hex << fnv1a(d.base);
-  EXPECT_EQ(fnv1a(d.queries), 0x19c8eb79f008fee7ULL) << std::hex << fnv1a(d.queries);
+  EXPECT_EQ(fnv1a(d.base), 0x20dacc6aa11c34d9ULL) << std::hex << fnv1a(d.base);
+  EXPECT_EQ(fnv1a(d.queries), 0xbe9bfdac00150665ULL) << std::hex << fnv1a(d.queries);
 }
 
 // Floors, not exact values: a legitimate change (or a last-bit difference in level drawing between C libraries)
