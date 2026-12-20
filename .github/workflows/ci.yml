@@ -35,6 +35,12 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      # Every runner has AVX2, so the scalar fallback would otherwise never run: the whole suite again, forced to it
+      # (ADR 0023). The dispatch test checks that the override took effect.
+      - name: Test with the scalar kernel
+        env:
+          VSEARCH_KERNEL: scalar
+        run: ctest --test-dir build -C Release --output-on-failure
 
   format:
     name: clang-format

@@ -3,6 +3,7 @@
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
 //                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
 //                 [--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]
+//                 [--kernel scalar|avx2]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
@@ -25,6 +26,7 @@
 #include <vector>
 
 #include "vsearch/brute_force_index.hpp"
+#include "vsearch/distance.hpp"
 #include "vsearch/hnsw_index.hpp"
 #include "vsearch/nsw_index.hpp"
 #include "vsearch/recall.hpp"
@@ -62,6 +64,7 @@ struct Options {
   bool keep_pruned = false;
   std::string save_index;
   std::string load_index;
+  std::string kernel;  // empty: the start-up choice (best, or VSEARCH_KERNEL)
 };
 
 std::vector<std::size_t> parse_list(const std::string& text) {
@@ -77,11 +80,12 @@ std::vector<std::size_t> parse_list(const std::string& text) {
 }
 
 [[noreturn]] void usage(const char* why) {
-  std::fprintf(stderr,
-               "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
-               "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
-               "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]\n",
-               why);
+  std::fprintf(
+      stderr,
+      "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
+      "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
+      "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE] [--kernel scalar|avx2]\n",
+      why);
   std::exit(2);
 }
 
@@ -106,11 +110,13 @@ Options parse(int argc, char** argv) {
     else if (a == "--keep-pruned") o.keep_pruned = true;
     else if (a == "--save-index") o.save_index = value();
     else if (a == "--load-index") o.load_index = value();
+    else if (a == "--kernel") o.kernel = value();
     else usage(("unknown argument " + a).c_str());
     // clang-format on
   }
   if (o.k == 0 || o.repeats < 1) usage("k and repeats must be at least 1");
   if (o.selection != "heuristic" && o.selection != "simple") usage("--selection must be heuristic or simple");
+  if (!o.kernel.empty() && o.kernel != "scalar" && o.kernel != "avx2") usage("--kernel must be scalar or avx2");
   if (o.index == "nsw" && (o.ms.size() != 1 || o.efcs.size() != 1)) usage("nsw takes one --m and one --efc");
   if (o.index != "brute" && o.index != "nsw" && o.index != "hnsw") usage("--index must be brute, nsw or hnsw");
   if (!o.save_index.empty() || !o.load_index.empty()) {
@@ -170,8 +176,11 @@ bool print_environment() {
   timing_ok = false;
 #endif
 #endif
-  std::printf("env       %s; %s; %zu-bit; %u logical CPUs usable by this process; searches run on 1 thread\n",
-              compiler.c_str(), build.c_str(), sizeof(void*) * 8, std::thread::hardware_concurrency());
+  std::printf(
+      "env       %s; %s; %zu-bit; %u logical CPUs usable by this process; searches run on 1 thread; "
+      "distance kernel %s (best here: %s)\n",
+      compiler.c_str(), build.c_str(), sizeof(void*) * 8, std::thread::hardware_concurrency(),
+      vsearch::kernel_name(vsearch::active_kernel()), vsearch::kernel_name(vsearch::best_kernel()));
   if (!timing_ok) std::fprintf(stderr, "WARNING: not a Release build: timings below are not representative\n");
   return timing_ok;
 }
@@ -182,6 +191,9 @@ double seconds_since(Clock::time_point start) { return std::chrono::duration<dou
 
 int main(int argc, char** argv) try {
   const Options opt = parse(argc, argv);
+  if (!opt.kernel.empty()) {  // throws if this CPU can't run it
+    vsearch::set_kernel(opt.kernel == "avx2" ? vsearch::Kernel::kAvx2 : vsearch::Kernel::kScalar);
+  }
   print_environment();
   const auto base = vsearch::read_fvecs(opt.prefix + "_base.fvecs");
   const auto queries = vsearch::read_fvecs(opt.prefix + "_query.fvecs");

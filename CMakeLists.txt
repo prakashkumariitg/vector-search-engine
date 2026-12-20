@@ -48,6 +48,23 @@ add_library(vsearch
 target_include_directories(vsearch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(vsearch PRIVATE vsearch_warnings)
 
+# Distance kernels (ADR 0023). Both kernel files: no FMA contraction, so the AVX2 and scalar kernels stay
+# bit-identical (GCC and Clang may otherwise fuse a * b + c, e.g. GitHub's GCC, which targets FMA by default).
+# Only distance_avx2.cpp gets AVX2 instructions; the rest of the library stays baseline x86-64 and the kernel is
+# picked at run time, so one binary runs on any x86-64 CPU.
+if(NOT MSVC)
+  set_source_files_properties(src/distance.cpp src/distance_avx2.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+endif()
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|x86_64|amd64|x64)$")
+  target_sources(vsearch PRIVATE src/distance_avx2.cpp)
+  target_compile_definitions(vsearch PUBLIC VSEARCH_HAVE_AVX2_KERNEL)  # public: the kernel tests use it too
+  if(MSVC)
+    set_source_files_properties(src/distance_avx2.cpp PROPERTIES COMPILE_OPTIONS /arch:AVX2)
+  else()
+    set_source_files_properties(src/distance_avx2.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-mavx2")
+  endif()
+endif()
+
 add_executable(vsearch_bench tools/bench.cpp)
 target_link_libraries(vsearch_bench PRIVATE vsearch vsearch_warnings)
 
@@ -101,9 +118,11 @@ if(VSEARCH_BUILD_TESTS)
     tests/test_save_load.cpp
     tests/test_recall_floor.cpp
     tests/test_sift1m.cpp
+    tests/test_distance_kernels.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+  target_include_directories(vsearch_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)  # private kernel header
   include(GoogleTest)
   gtest_discover_tests(vsearch_tests)
   add_test(NAME Examples.Quickstart COMMAND vsearch_quickstart)
