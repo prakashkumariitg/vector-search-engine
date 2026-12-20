@@ -51,6 +51,7 @@ class Writer {
     for (int i = 0; i < 8; ++i) out_.push_back(static_cast<unsigned char>(v >> (8 * i)));
   }
   void f32(float v) { u32(std::bit_cast<std::uint32_t>(v)); }
+  void reserve(std::size_t n) { out_.reserve(n); }
   std::vector<unsigned char>& data() { return out_; }
 
  private:
@@ -120,7 +121,15 @@ std::vector<unsigned char> read_all(std::istream& in) {
 
 void HnswIndex::save(std::ostream& out) const {
   const std::size_t n = size();
+  // The exact file size, reserved up front: growing by doubling would briefly hold the old and the new buffer
+  // (on SIFT-1M a 588 MiB file raised the process peak by ~430 MiB). Checked against the bytes written below.
+  std::size_t expected = sizeof kMagic + 6 * 4 + 8 * 8 + 8;  // header: 6 u32 and 8 u64 fields; checksum
+  expected += n * (8 + 4) + data_.size() * 4;                // ids and levels; vectors
+  for (NodeId node = 0; node < n; ++node) {
+    for (int layer = 0; layer <= graph_.level(node); ++layer) expected += 4 + 4 * graph_.links(node, layer).size();
+  }
   Writer w;
+  w.reserve(expected);
   w.bytes(kMagic, sizeof kMagic);
   w.u32(kFormatVersion);
   w.u32(static_cast<std::uint32_t>(metric_));
@@ -150,6 +159,7 @@ void HnswIndex::save(std::ostream& out) const {
   for (const float x : data_) w.f32(x);
   std::vector<unsigned char>& bytes = w.data();
   w.u64(fnv1a(bytes.data(), bytes.size()));
+  if (bytes.size() != expected) throw std::logic_error("index file size formula is out of date");
   out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
   if (!out) throw std::runtime_error("could not write the index");
 }

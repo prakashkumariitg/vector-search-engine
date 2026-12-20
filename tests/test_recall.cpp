@@ -81,6 +81,8 @@ TEST(SiftSmall, BruteForceReproducesTheOfficialGroundTruth) {
       const auto official = static_cast<std::size_t>(truth.row(q)[r]);
       const float official_distance = vsearch::l2_squared(queries.row(q), base.row(official));
       ASSERT_EQ(ours[r].distance, official_distance) << "query " << q << " rank " << r;
+      // A differing id is a tie only if its own vector is at that distance (see test_sift1m.cpp).
+      ASSERT_EQ(vsearch::l2_squared(queries.row(q), base.row(ours[r].id)), ours[r].distance) << "query " << q;
       if (ours[r].id != official) ++differing_ids;
     }
   }

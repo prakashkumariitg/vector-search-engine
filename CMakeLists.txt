@@ -100,6 +100,7 @@ if(VSEARCH_BUILD_TESTS)
     tests/test_edge_cases.cpp
     tests/test_save_load.cpp
     tests/test_recall_floor.cpp
+    tests/test_sift1m.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

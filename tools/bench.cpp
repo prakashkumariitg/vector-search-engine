@@ -30,6 +30,21 @@
 #include "vsearch/recall.hpp"
 #include "vsearch/vecs_io.hpp"
 
+#if defined(_WIN32)
+// clang-format off: windows.h must come before psapi.h
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
+// clang-format on
+#else
+#include <sys/resource.h>
+#endif
+
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -104,6 +119,20 @@ Options parse(int argc, char** argv) {
     if (o.ms.size() != 1 || o.efcs.size() != 1) usage("--save-index / --load-index take one --m and one --efc");
   }
   return o;
+}
+
+// The most memory this process has held at once, from the OS: the peak working set on Windows, the maximum
+// resident set on Linux. Unlike HnswIndex::memory() it includes the loaded dataset, allocator slack and buffers.
+double peak_process_mib() {
+#if defined(_WIN32)
+  PROCESS_MEMORY_COUNTERS pmc{};
+  if (!K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc)) return -1;
+  return static_cast<double>(pmc.PeakWorkingSetSize) / (1 << 20);
+#else
+  rusage u{};
+  if (getrusage(RUSAGE_SELF, &u) != 0) return -1;
+  return static_cast<double>(u.ru_maxrss) / 1024;  // KiB on Linux
+#endif
 }
 
 // What built this binary, printed with every run so a saved output says how its numbers were made (ADR 0017).
@@ -344,6 +373,7 @@ int main(int argc, char** argv) try {
     vsearch::write_ivecs(opt.save_truth, ours);
     std::printf("saved     our ground truth (top-%zu) to %s\n", truth.dim, opt.save_truth.c_str());
   }
+  std::printf("\nprocess   peak memory %.1f MiB (whole process, dataset included)\n", peak_process_mib());
   return 0;
 } catch (const std::exception& e) {
   std::fprintf(stderr, "error: %s\n", e.what());

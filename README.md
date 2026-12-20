@@ -5,10 +5,12 @@
 An approximate nearest-neighbour search library in C++20, written from scratch around an HNSW graph index (Malkov
 & Yashunin, 2016) and checked against exact brute-force search at every step.
 
-> **Status (v0; Gate B-MVP passed, Day 18 of the plan):** HNSW insert and search with the paper's neighbour-selection heuristic; L2,
-> inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that rejects corrupt
-> files; a graph invariant checker run after every build and every load. 128 tests; CI on GCC, Clang (ASan +
-> UBSan) and MSVC, plus a clang-format check. Next: SIFT-1M, SIMD distances and a comparison with hnswlib (see Known limits).
+> **Status (Gate B4 passed; working toward B5):** HNSW insert and search with the paper's neighbour-selection
+> heuristic; L2, inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that
+> rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
+> zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M. 133 C++ and 80 Python tests;
+> CI on GCC, Clang (ASan + UBSan) and MSVC, a Python job and a clang-format check. Next: AVX2 distances (see Known
+> limits).
 
 ## How a search works
 
@@ -62,6 +64,25 @@ across the 3 runs; on 200k one run in three is consistently ~18–20% faster or 
 included (a whole-process effect, unexplained, reported rather than dropped). Full tables, method and the
 day-by-day measurements: [docs/results.md](docs/results.md); ADR 0017.
 
+## SIFT-1M: first build (scalar)
+
+The full SIFT-1M (1,000,000 × 128, 10,000 queries), same settings (M 16, efConstruction 200), same Windows build,
+one thread. **One build and medians of 3 passes, not yet the full method above**; repeated runs come with gate B5.
+
+| efSearch | recall@10 | QPS | µs / query | distances / query |
+|---:|---:|---:|---:|---:|
+| 20 | 0.838 | 5,217 | 192 | 544 |
+| 40 | 0.927 | 3,255 | 307 | 862 |
+| 80 | **0.974** | **1,867** | 536 | 1,457 |
+| 120 | 0.988 | 1,332 | 751 | 2,014 |
+| 200 | 0.996 | 862 | 1,160 | 3,046 |
+
+Build 1,147 s (19 min); index 673 MiB = **706 B per vector** (512 of it the vector); saved file 588 MiB, loaded
+in 2.5 s with identical answers; process peak 1.8 GB loading (dataset included). A distance costs ~1.75× more
+than on SIFT-small (352 vs 202 ns): the vectors no longer fit in cache. Data checked against the official ground
+truth on a sample of queries (`tests/test_sift1m.cpp`). Get the data with `bash scripts/download_sift1m.sh`.
+Details: [ADR 0022](docs/decisions/0022-sift1m-data-and-first-build.md).
+
 ## Against hnswlib
 
 [hnswlib](https://github.com/nmslib/hnswlib) is the reference HNSW implementation, by the paper's first author.
@@ -104,11 +125,12 @@ with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nona
 
 ## Known limits
 
-- **Small datasets so far:** 10,000 and 200,000 vectors. SIFT-1M (gate B5) is where memory, not computation,
-  dominates; results may shift.
+- **SIFT-1M measured once so far** (one build, 3-pass medians, scalar); a distance there costs ~1.75× more than
+  on SIFT-small because of cache misses. Nothing larger than 1M.
 - **No SIMD:** distances use a scalar loop with one accumulator, so brute force is ~3× slower than it could be and
   the HNSW-vs-brute-force ratio is flattered. AVX2 with a scalar fallback is planned (gate B5).
-- **No comparison with hnswlib yet,** so "fast" here means fast relative to brute force on the same machine.
+- **hnswlib is ≈ 3× faster** at equal recall on SIFT-small (see "Against hnswlib"); about 1.25× of that is AVX,
+  the rest not yet explained.
 - **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
   drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
 - **Single-threaded insertion; no deletes.** Search is safe from several threads at once (per-thread scratch).
@@ -207,7 +229,7 @@ Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exac
 how recall and speed are measured (0004), beam search (0005), HNSW insert and search (0008, 0009), the visited
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
-Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021).
+Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022).
 
 ## Structure
 
