@@ -53,6 +53,15 @@ def test_summary_is_median_and_range_per_library_and_ef():
     assert (y["library"], y["recall"], y["runs"]) == ("y", 0.8, 1)
 
 
+def test_qps_at_recall_interpolates_on_the_curve_and_never_extrapolates():
+    pts = [(0.90, 10000.0), (0.99, 1000.0), (0.95, 4000.0)]  # unsorted on purpose
+    assert compare.qps_at_recall(pts, 0.95) == pytest.approx(4000)  # a sweep point
+    assert compare.qps_at_recall(pts, 0.925) == pytest.approx((10000 * 4000) ** 0.5)  # log-midpoint
+    assert compare.qps_at_recall(pts, 0.85) is None and compare.qps_at_recall(pts, 0.999) is None
+    table = compare.equal_recall_table([{"library": "a", "recall": r, "qps_median": q} for r, q in pts], (0.95,))
+    assert table == [(0.95, {"a": pytest.approx(4000)})]
+
+
 def test_percentile_is_nearest_rank():
     values = list(range(1, 101))  # 1..100
     assert compare.percentile(values, 0.50) == 50

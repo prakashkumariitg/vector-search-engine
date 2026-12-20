@@ -107,6 +107,28 @@ def percentile(values, p):
     return ordered[min(len(ordered), max(1, math.ceil(p * len(ordered)))) - 1]
 
 
+def qps_at_recall(points, target):
+    """QPS a library reaches at exactly `target` recall, read off its curve: log(QPS) interpolated linearly in
+    recall between the two sweep points around the target. points: (recall, qps) pairs. None outside the curve
+    (never extrapolated)."""
+    pts = sorted(points)
+    for (r0, q0), (r1, q1) in zip(pts, pts[1:]):
+        if r0 <= target <= r1:
+            if r1 == r0:
+                return max(q0, q1)
+            t = (target - r0) / (r1 - r0)
+            return math.exp(math.log(q0) + t * (math.log(q1) - math.log(q0)))
+    return None
+
+
+def equal_recall_table(summary, targets=(0.90, 0.95, 0.97, 0.99, 0.995)):
+    """Rows of (target, {library: qps or None}) from summary rows: the comparison at equal recall."""
+    curves = {}
+    for s in summary:
+        curves.setdefault(s["library"], []).append((float(s["recall"]), float(s["qps_median"])))
+    return [(t, {lib: qps_at_recall(pts, t) for lib, pts in sorted(curves.items())}) for t in targets]
+
+
 def write_csv(path, fields, rows):
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
@@ -344,10 +366,24 @@ def main(argv=None):
     parser.add_argument("--cpu", type=int, help="logical CPU to pin to; -1: unpinned")
     parser.add_argument("--interval", type=float, help="seconds of timed passes per ef")
     parser.add_argument("--data", help="dataset prefix, e.g. data/siftsmall/siftsmall")
+    parser.add_argument("--equal-recall", metavar="RESULTS", help="print QPS at equal recall from a results folder")
     parser.add_argument("--worker", help=argparse.SUPPRESS)
     parser.add_argument("--worker-config", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
+    if args.equal_recall:
+        with open(pathlib.Path(args.equal_recall) / "summary.csv", newline="", encoding="utf-8") as f:
+            table = equal_recall_table(list(csv.DictReader(f)))
+        libs = list(table[0][1])
+        print("| recall@10 | " + " | ".join(f"{lib} QPS" for lib in libs) + " | " +
+              " | ".join(f"{lib} / vsearch" for lib in libs if lib != "vsearch") + " |")
+        print("|---:|" + "---:|" * (2 * len(libs) - 1))
+        for t, q in table:
+            cells = [f"{q[lib]:,.0f}" if q[lib] else "–" for lib in libs]
+            ratios = [f"{q[lib] / q['vsearch']:.2f}×" if q[lib] and q.get("vsearch") else "–"
+                      for lib in libs if lib != "vsearch"]
+            print(f"| {t} | " + " | ".join(cells + ratios) + " |")
+        return
     if args.worker:
         worker(args.worker, json.loads(pathlib.Path(args.worker_config).read_text(encoding="utf-8")))
         return

@@ -26,10 +26,10 @@ from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: 
 # never more than three per chart: FAISS and hnswlib-nonative share slot 3, and figure() refuses a chart that
 # would show both (facet instead).
 STYLE = {
-    "vsearch": {"color": "#257de0", "label": "vsearch (this project)"},
-    "hnswlib": {"color": "#f47230", "label": "hnswlib 0.8.0 (-march=native)"},
-    "hnswlib-nonative": {"color": "#00b894", "label": "hnswlib 0.8.0 (no -march=native)"},
-    "faiss": {"color": "#00b894", "label": "FAISS 1.16.1 IndexHNSWFlat"},
+    "vsearch": {"color": "#257de0", "label": "vsearch (this project)", "short": "vsearch"},
+    "hnswlib": {"color": "#f47230", "label": "hnswlib 0.8.0 (-march=native)", "short": "hnswlib"},
+    "hnswlib-nonative": {"color": "#00b894", "label": "hnswlib 0.8.0 (no -march=native)", "short": "hnswlib, no AVX"},
+    "faiss": {"color": "#00b894", "label": "FAISS 1.16.1 IndexHNSWFlat", "short": "FAISS"},
 }
 TEXT, TEXT_2, GRID, SURFACE = "#191919", "#666666", "#e6e6e6", "#ffffff"
 
@@ -61,7 +61,7 @@ def subtitle(folder):
     how = ("one thread" if threads == build_threads == 1 else
            f"search on {threads} thread{'s' if threads > 1 else ''}, build on {build_threads} threads")
     return (f"{pathlib.Path(cfg['dataset']).name}, k={cfg['k']}, M={cfg['m']}, efConstruction={cfg['ef_construction']}, "
-            f"{how}, median of {cfg['runs']} interleaved runs (bars: min-max)\n"
+            f"{how},\nmedian of {cfg['runs']} interleaved runs (bars: min-max); "
             f"{env.get('cpu')}, {where}{env.get('os')}, {env.get('compiler')}, commit {str(env.get('git_commit'))[:7]}")
 
 
@@ -85,9 +85,6 @@ def figure(folder):
         ax.plot(x, y, color=style["color"], linewidth=2, solid_joinstyle="round", solid_capstyle="round",
                 marker="o", markersize=7, markerfacecolor=style["color"], markeredgecolor=SURFACE,
                 markeredgewidth=1.5, label=style["label"], zorder=3)
-        # Direct label at the low-recall end, where the curves sit furthest apart; text in the text colour.
-        ax.annotate(style["label"], (x[0], y[0]), xytext=(-8, 0), textcoords="offset points", ha="right",
-                    va="center", fontsize=8.5, color=TEXT)
         if library == "vsearch":  # efSearch values on one curve only: enough to read the sweep
             for i, p in enumerate(points):
                 # Below-left keeps a label off the segment leaving its point (the curve falls to the right); the
@@ -102,12 +99,12 @@ def figure(folder):
     ax.set_yscale("log")
     lowest = min(p["qps_min"] for pts in series.values() for p in pts)
     highest = max(p["qps_max"] for pts in series.values() for p in pts)
-    ax.set_ylim(lowest / 1.25, 10 ** math.ceil(math.log10(highest)))  # a labelled tick above the top point
+    ax.set_ylim(lowest / 1.25, nice_top(highest))  # a labelled tick just above the top point
     ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
     ax.yaxis.set_minor_formatter(NullFormatter())
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
     left = min(p["recall"] for pts in series.values() for p in pts)
-    ax.set_xlim(left - 0.035, 1.004)  # room on the left for the direct labels
+    ax.set_xlim(left - 0.045, 1.004)  # room on the left for the direct labels
     ax.set_xlabel("recall@10  (higher is better)", color=TEXT, fontsize=9.5)
     ax.set_ylabel("queries per second, log scale  (higher is better)", color=TEXT, fontsize=9.5)
     ax.grid(True, which="major", color=GRID, linewidth=0.8, linestyle="-")
@@ -124,7 +121,36 @@ def figure(folder):
                  fontsize=11.5, color=TEXT)
     ax.set_title(subtitle(folder), loc="left", fontsize=7.5, color=TEXT_2)
     fig.tight_layout()
+    direct_labels(fig, ax, series)
     return fig
+
+
+def nice_top(value):
+    """The first 1-2-5 step (a labelled tick) above value * 1.1."""
+    decade = 10 ** math.floor(math.log10(value * 1.1))
+    return next(decade * m for m in (1, 2, 5, 10) if decade * m >= value * 1.1)
+
+
+def direct_labels(fig, ax, series, gap_pt=11.0):
+    """Short names at each curve's low-recall end, in the text colour. Curves often start at almost the same
+    QPS, so labels are pushed apart vertically (at least gap_pt) instead of overprinting each other."""
+    bottom, top = (math.log10(v) for v in ax.get_ylim())
+    height_pt = ax.get_window_extent().height * 72 / fig.dpi
+    wanted = []
+    for library, points in series.items():
+        first = points[0]
+        y_pt = (math.log10(first["qps_median"]) - bottom) / (top - bottom) * height_pt
+        wanted.append([y_pt, library, first])
+    wanted.sort()
+    placed = []
+    for y_pt, library, first in wanted:  # bottom up: each at least gap_pt above the previous
+        y_new = max(y_pt, placed[-1][0] + gap_pt) if placed else y_pt
+        placed.append((y_new, library, first, y_pt))
+    shift = max(0.0, placed[-1][0] - height_pt + 6) if placed else 0.0  # keep the top label inside
+    for y_new, library, first, y_pt in placed:
+        ax.annotate(series_style(library)["short"], (first["recall"], first["qps_median"]),
+                    xytext=(-8, y_new - shift - y_pt), textcoords="offset points", ha="right", va="center",
+                    fontsize=8.5, color=TEXT)
 
 
 def plot(folder, out):

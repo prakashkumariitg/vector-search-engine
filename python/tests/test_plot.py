@@ -87,3 +87,23 @@ def test_subtitle_names_the_threads_when_not_one(results):
     cfg.update(threads=16, build_threads=16)
     (results / "config.json").write_text(json.dumps(cfg))
     assert "search on 16 threads, build on 16 threads" in plot.subtitle(results)
+
+
+def test_direct_labels_never_overprint_even_when_curves_start_together(results):
+    rows = []
+    for library in ("vsearch", "hnswlib", "faiss"):  # all three start at exactly the same point
+        for ef, recall, qps in ((10, 0.9, 10000), (80, 0.99, 2000)):
+            rows.append({"library": library, "ef": ef, "recall": recall, "qps_median": qps, "qps_min": qps,
+                         "qps_max": qps, "build_s_median": 1.0, "build_s_min": 1.0, "build_s_max": 1.0, "runs": 1})
+    compare.write_csv(results / "summary.csv", compare.SUMMARY_FIELDS, rows)
+    fig = plot.figure(results)
+    names = {plot.STYLE[lib]["short"] for lib in ("vsearch", "hnswlib", "faiss")}
+    offsets = sorted(t.xyann[1] for t in fig.axes[0].texts if t.get_text() in names)
+    assert len(offsets) == 3
+    assert all(b - a >= 11.0 - 1e-9 for a, b in zip(offsets, offsets[1:]))  # at least 11 pt apart
+
+
+def test_axis_top_is_the_next_1_2_5_step():
+    assert plot.nice_top(66000) == 100000
+    assert plot.nice_top(117000) == 200000
+    assert plot.nice_top(16000) == 20000

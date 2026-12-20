@@ -1,0 +1,27 @@
+{
+  "dataset": "data/sift/sift",
+  "libraries": [
+    "vsearch",
+    "hnswlib",
+    "faiss"
+  ],
+  "k": 10,
+  "m": 16,
+  "ef_construction": 200,
+  "seed": 42,
+  "efs": [
+    10,
+    20,
+    40,
+    80,
+    120,
+    200,
+    400
+  ],
+  "runs": 3,
+  "cpu": 2,
+  "interval_s": 2.0,
+  "threads": 1,
+  "build_threads": 16,
+  "latency_queries": 1000
+}
