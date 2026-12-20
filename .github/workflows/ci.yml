@@ -42,3 +42,26 @@ jobs:
         run: pip install clang-format==19.1.7
       - name: Check formatting
         run: clang-format --dry-run --Werror $(git ls-files '*.cpp' '*.hpp')
+
+  python:
+    name: Python bindings, Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"  # as in WSL (ADR 0018)
+          cache: pip
+          cache-dependency-path: python/requirements.txt
+      - name: Install the pinned packages
+        run: python -m pip install -r python/requirements.txt  # hnswlib builds from source (g++ is on the runner)
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVSEARCH_BUILD_PYTHON=ON -DVSEARCH_BUILD_TESTS=OFF
+          -DPython_EXECUTABLE="$(which python)"
+      - name: Build the module and the C++ tools
+        run: cmake --build build --parallel
+      # No SIFT-small here (not committed; the C++ jobs skip it too): those tests skip, and -rs lists them. The
+      # random-data parity tests (byte-identical files, per-query equality with C++) run.
+      - name: Test
+        run: python -m pytest -rs
