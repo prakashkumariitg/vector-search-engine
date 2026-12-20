@@ -25,6 +25,10 @@ jobs:
             flags: ""
     steps:
       - uses: actions/checkout@v4
+      # Recorded because it changes float results (FMA fuses a * b + c into one rounding); see test_recall_floor.cpp.
+      - name: Compiler target defaults
+        if: runner.os == 'Linux'
+        run: echo | ${{ matrix.cxx }} -dM -E -x c++ - | grep -E "__FMA__|__AVX2?__|__SSE4_2__" || echo "no FMA / AVX / SSE4.2 by default"
       - name: Configure
         run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} ${{ matrix.flags }}
       - name: Build

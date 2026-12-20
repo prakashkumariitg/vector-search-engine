@@ -17,35 +17,50 @@
 
 namespace {
 
-// Clustered data from raw std::mt19937_64 output (fully specified by the standard) using only +, - and *. Not
-// std::normal_distribution / uniform_real_distribution: their algorithms are implementation-defined, so the same
-// seed gives different numbers on libstdc++ and MSVC. Not std::log / std::cos (Box-Muller): the C library may round
-// them differently. A normal-like value is the sum of 12 uniforms minus 6 (Irwin-Hall: mean 0, variance 1).
+// Clustered data from raw std::mt19937_64 output (fully specified by the standard), computed in integers and
+// converted to float once at the end, so every toolchain produces the same bits:
+//  * not std::normal_distribution / uniform_real_distribution: their algorithms are implementation-defined, so the
+//    same seed gives different numbers on libstdc++ and MSVC;
+//  * not std::log / std::cos (Box-Muller): the C library may round them differently;
+//  * not float arithmetic: a compiler may fuse a * b + c into one FMA instruction, which rounds once instead of
+//    twice. GitHub's GCC 15.2 targets FMA by default, and the first, float version of this generator gave it
+//    different data than GCC 15.2 in WSL, Clang 21 and MSVC (reproduced with -march=x86-64-v3; gone with
+//    -ffp-contract=off). Integers have no rounding to fuse; the final int -> float conversion and the scaling by a
+//    power of two are exact or correctly rounded everywhere.
+// Values are fixed-point with 24 fraction bits. A normal-like value is the sum of 12 uniforms minus 6 (Irwin-Hall:
+// mean 0, variance 1).
 class ClusteredData {
  public:
   explicit ClusteredData(std::uint64_t seed) : rng_(seed) {}
 
-  float uniform() {  // [0, 1): the top 24 bits of one draw, exact in float
-    return static_cast<float>(rng_() >> 40) * (1.0f / 16777216.0f);
-  }
-  float normal() {
-    float sum = 0.0f;
+  static constexpr std::int64_t kOne = std::int64_t{1} << 24;
+
+  std::int64_t uniform() { return static_cast<std::int64_t>(rng_() >> 40); }  // [0, 1) in fixed point
+  std::int64_t normal() {
+    std::int64_t sum = 0;
     for (int i = 0; i < 12; ++i) sum += uniform();
-    return sum - 6.0f;
+    return sum - 6 * kOne;
   }
-  // `count` rows of `dim` floats: each row a random centre plus `spread` times normal noise per coordinate.
-  std::vector<float> rows(std::size_t count, std::size_t dim, const std::vector<float>& centres, float spread) {
+  static float to_float(std::int64_t fixed) {
+    return static_cast<float>(fixed) * (1.0f / static_cast<float>(kOne));  // a power of two: exact
+  }
+  // `count` rows of `dim` floats: each row a random centre plus spread_num / spread_den times normal noise per
+  // coordinate (integer division truncates the same way everywhere).
+  std::vector<float> rows(std::size_t count, std::size_t dim, const std::vector<std::int64_t>& centres,
+                          std::int64_t spread_num, std::int64_t spread_den) {
     const std::size_t clusters = centres.size() / dim;
     std::vector<float> out(count * dim);
     for (std::size_t r = 0; r < count; ++r) {
       const std::size_t c = static_cast<std::size_t>(rng_() % clusters);
-      for (std::size_t j = 0; j < dim; ++j) out[r * dim + j] = centres[c * dim + j] + spread * normal();
+      for (std::size_t j = 0; j < dim; ++j) {
+        out[r * dim + j] = to_float(centres[c * dim + j] + normal() * spread_num / spread_den);
+      }
     }
     return out;
   }
-  std::vector<float> centres(std::size_t clusters, std::size_t dim) {  // uniform in [-1, 1)^dim
-    std::vector<float> out(clusters * dim);
-    for (float& x : out) x = 2.0f * uniform() - 1.0f;
+  std::vector<std::int64_t> centres(std::size_t clusters, std::size_t dim) {  // uniform in [-1, 1)^dim, fixed point
+    std::vector<std::int64_t> out(clusters * dim);
+    for (std::int64_t& x : out) x = 2 * uniform() - kOne;
     return out;
   }
 
@@ -54,7 +69,8 @@ class ClusteredData {
 };
 
 constexpr std::size_t kDim = 32, kBase = 4000, kQueries = 200, kClusters = 40, kK = 10;
-constexpr float kSpread = 0.7f;  // clusters overlap: neighbours often lie in the next cluster, so recall < 1
+constexpr std::int64_t kSpreadNum = 7,
+                       kSpreadDen = 10;  // clusters overlap: neighbours often lie in the next cluster, so recall < 1
 
 struct Dataset {
   std::vector<float> base, queries;
@@ -64,7 +80,9 @@ struct Dataset {
 Dataset make_dataset(std::uint64_t seed) {
   ClusteredData gen(seed);
   const auto centres = gen.centres(kClusters, kDim);
-  Dataset d{gen.rows(kBase, kDim, centres, kSpread), gen.rows(kQueries, kDim, centres, kSpread), {}};
+  Dataset d;
+  d.base = gen.rows(kBase, kDim, centres, kSpreadNum, kSpreadDen);  // base first, then queries: one stream
+  d.queries = gen.rows(kQueries, kDim, centres, kSpreadNum, kSpreadDen);
   vsearch::BruteForceIndex exact(kDim, vsearch::Metric::kL2);
   for (std::size_t i = 0; i < kBase; ++i) exact.add(i, {d.base.data() + i * kDim, kDim});
   d.truth = {.rows = kQueries, .dim = kK, .values = {}};
