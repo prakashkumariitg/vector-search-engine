@@ -130,6 +130,19 @@ TEST(ParallelBuild, ManyLayersManyEntryPointChanges) {
   }
 }
 
+// Few nodes, many threads, many rounds: many nodes are mid-insert at once, so the cases serial code never met
+// (a node found by its own search because another thread already linked to it; two nodes picking each other)
+// come up often. Every graph must pass the checker (no self-links, no duplicates, caps kept, all reachable).
+TEST(ParallelBuild, CrowdedSmallGraphsStayValid) {
+  const std::vector<float> rows = clustered_rows(400, 7);
+  for (int round = 0; round < 40; ++round) {
+    HnswIndex index(kDim, Metric::kL2, HnswParams{.m = 4, .ef_construction = 32});
+    index.add_many(ids_from(0, 400), rows, 16);
+    const auto report = index.check();
+    ASSERT_TRUE(report.ok()) << "round " << round << ":\n" << report.summary();
+  }
+}
+
 TEST(ParallelBuild, BadInputChangesNothing) {
   const std::vector<float> rows = clustered_rows(300, 5);
   HnswIndex index(kDim, Metric::kL2, HnswParams{.m = 8, .ef_construction = 32});
