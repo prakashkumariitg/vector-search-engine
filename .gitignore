@@ -14,3 +14,4 @@ results/
 __pycache__/
 .pytest_cache/
 bench/results/
+.hnswlib-nonative/

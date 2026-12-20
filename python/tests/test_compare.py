@@ -98,3 +98,19 @@ def test_end_to_end_both_libraries(tmp_path, tiny_dataset):
         assert high >= 0.99, f"{library}: recall {high} at ef 200 (is ef reaching the search?)"
         assert high > low, f"{library}: ef 10 and ef 200 give the same recall {low}"
         assert int(summary[library, 10]["runs"]) == 2
+
+
+def test_a_build_is_never_timed_under_the_other_name(tmp_path, tiny_dataset, monkeypatch):
+    hnswlib = pytest.importorskip("hnswlib")
+    import pathlib
+
+    config = {"dataset": tiny_dataset, "k": 10, "m": 8, "ef_construction": 32, "seed": 42, "efs": [10],
+              "interval_s": 0.01}
+    # "hnswlib-nonative" asked for, but its folder has no build: hnswlib comes from the venv -> refuse.
+    monkeypatch.setattr(compare, "NONATIVE_DIR", tmp_path / "empty")
+    with pytest.raises(RuntimeError, match="hnswlib-nonative"):
+        compare.worker("hnswlib-nonative", config)
+    # "hnswlib" asked for, but the module in use sits in the no-native folder -> refuse.
+    monkeypatch.setattr(compare, "NONATIVE_DIR", pathlib.Path(hnswlib.__file__).parent)
+    with pytest.raises(RuntimeError, match="hnswlib: hnswlib was loaded from"):
+        compare.worker("hnswlib", config)

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Recall-vs-QPS plot from a bench/compare.py results folder.
+
+    python bench/plot.py docs/results/compare-siftsmall [--out docs/compare-siftsmall.png]
+
+One curve per library, one point per efSearch; vertical bars span the min-max QPS over runs. QPS is on a log
+axis (it spans more than 10x and ratios are what matter); up and to the right is better. The subtitle carries the
+dataset, settings, runs and environment, so the image is never read without them.
+"""
+import argparse
+import csv
+import json
+import pathlib
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: E402
+
+# Colour follows the library, never its position in the file (categorical slots 1-3 of the dataviz reference
+# palette; validated as a set of three on a light surface). Labels and text stay in text colours.
+STYLE = {
+    "vsearch": {"color": "#257de0", "label": "vsearch (this project)"},
+    "hnswlib": {"color": "#f47230", "label": "hnswlib 0.8.0 (-march=native)"},
+    "hnswlib-nonative": {"color": "#00b894", "label": "hnswlib 0.8.0 (no -march=native)"},
+}
+TEXT, TEXT_2, GRID, SURFACE = "#191919", "#666666", "#e6e6e6", "#ffffff"
+
+
+def series_style(library):
+    if library not in STYLE:
+        raise ValueError(f"no fixed colour for library {library!r}: add it to STYLE")
+    return STYLE[library]
+
+
+def read_summary(folder):
+    with open(pathlib.Path(folder) / "summary.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    series = {}
+    for r in rows:
+        series.setdefault(r["library"], []).append(
+            {k: float(r[k]) for k in ("ef", "recall", "qps_median", "qps_min", "qps_max")})
+    for points in series.values():
+        points.sort(key=lambda p: p["ef"])
+    return series
+
+
+def subtitle(folder):
+    folder = pathlib.Path(folder)
+    cfg = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    env = json.loads((folder / "environment.json").read_text(encoding="utf-8"))
+    where = "WSL2 " if env.get("wsl") else ""
+    return (f"{pathlib.Path(cfg['dataset']).name}, k={cfg['k']}, M={cfg['m']}, efConstruction={cfg['ef_construction']}, "
+            f"one thread, median of {cfg['runs']} interleaved runs (bars: min-max)\n"
+            f"{env.get('cpu')}, {where}{env.get('os')}, {env.get('compiler')}, commit {str(env.get('git_commit'))[:7]}")
+
+
+def plot(folder, out):
+    series = read_summary(folder)
+    fig, ax = plt.subplots(figsize=(8.0, 5.2), dpi=150)
+    fig.patch.set_facecolor(SURFACE)
+    ax.set_facecolor(SURFACE)
+
+    for library in [lib for lib in STYLE if lib in series] + [lib for lib in series if lib not in STYLE]:
+        style, points = series_style(library), series[library]
+        x = [p["recall"] for p in points]
+        y = [p["qps_median"] for p in points]
+        low = [p["qps_median"] - p["qps_min"] for p in points]
+        high = [p["qps_max"] - p["qps_median"] for p in points]
+        ax.errorbar(x, y, yerr=[low, high], fmt="none", ecolor=style["color"], elinewidth=1, capsize=0, zorder=2)
+        ax.plot(x, y, color=style["color"], linewidth=2, solid_joinstyle="round", solid_capstyle="round",
+                marker="o", markersize=7, markerfacecolor=style["color"], markeredgecolor=SURFACE,
+                markeredgewidth=1.5, label=style["label"], zorder=3)
+        # Direct label at the low-recall end, where the curves sit furthest apart; text in the text colour.
+        ax.annotate(style["label"], (x[0], y[0]), xytext=(-8, 0), textcoords="offset points", ha="right",
+                    va="center", fontsize=8.5, color=TEXT)
+        if library == "vsearch":  # efSearch values on one curve only: enough to read the sweep
+            for p in points:
+                ax.annotate(f"ef {p['ef']:.0f}", (p["recall"], p["qps_median"]), xytext=(4, -11),
+                            textcoords="offset points", fontsize=7, color=TEXT_2)
+
+    ax.set_yscale("log")
+    ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+    ax.yaxis.set_minor_formatter(NullFormatter())
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
+    left = min(p["recall"] for pts in series.values() for p in pts)
+    ax.set_xlim(left - 0.035, 1.004)  # room on the left for the direct labels
+    ax.set_xlabel("recall@10  (higher is better)", color=TEXT, fontsize=9.5)
+    ax.set_ylabel("queries per second, log scale  (higher is better)", color=TEXT, fontsize=9.5)
+    ax.grid(True, which="major", color=GRID, linewidth=0.8, linestyle="-")
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(GRID)
+    ax.tick_params(colors=TEXT_2, labelsize=8.5)
+    ax.legend(frameon=False, fontsize=8.5, labelcolor=TEXT, loc="upper right")
+    fig.suptitle("Recall vs speed: vsearch and hnswlib on the same data and settings", x=0.02, ha="left",
+                 fontsize=11.5, color=TEXT)
+    ax.set_title(subtitle(folder), loc="left", fontsize=7.5, color=TEXT_2)
+    fig.tight_layout()
+    fig.savefig(out, facecolor=SURFACE)
+    plt.close(fig)
+    return out
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("results", help="a bench/compare.py results folder (summary.csv, config.json, environment.json)")
+    parser.add_argument("--out", default="docs/compare-siftsmall.png")
+    args = parser.parse_args(argv)
+    print(plot(args.results, args.out))
+
+
+if __name__ == "__main__":
+    main()

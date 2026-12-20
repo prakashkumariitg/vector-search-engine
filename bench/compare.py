@@ -31,6 +31,9 @@ import time
 REPO = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = REPO / "bench" / "compare_config.json"
 BUILD_DIR = pathlib.Path(os.environ.get("VSEARCH_BUILD_DIR", REPO / "build"))
+# hnswlib built without -march=native (bench/install_hnswlib_nonative.sh), library name "hnswlib-nonative": it
+# separates what hnswlib's AVX build buys from the rest of the gap.
+NONATIVE_DIR = pathlib.Path(os.environ.get("VSEARCH_HNSWLIB_NONATIVE", REPO / ".hnswlib-nonative"))
 
 RUN_FIELDS = ["library", "run", "position", "ef", "recall", "qps", "queries", "seconds", "build_s", "threads",
               "load_before"]
@@ -150,6 +153,8 @@ def environment():
                           "cxx_flags_for_build_type": cmake_cache(f"CMAKE_CXX_FLAGS_{(build_type or '').upper()}")},
         "hnswlib_build": "pip from source: setup.py adds -O3 -march=native (SSE/AVX distances) unless "
                          f"HNSWLIB_NO_NATIVE is set (set now: {bool(os.environ.get('HNSWLIB_NO_NATIVE'))})",
+        "hnswlib_nonative_build": (f"{NONATIVE_DIR}: built with HNSWLIB_NO_NATIVE=1 (-O3 only: SSE distances, "
+                                   "no AVX; bench/install_hnswlib_nonative.sh)") if NONATIVE_DIR.exists() else None,
         "git_commit": run(["git", "rev-parse", "HEAD"]),
         "git_dirty": bool(run(["git", "status", "--porcelain", "--untracked-files=no"])),
     }
@@ -181,9 +186,15 @@ def worker(library, config):
 
         def searcher(ef):
             return lambda: index.search(queries, k=k, ef=ef)[0]
-    elif library == "hnswlib":
+    elif library in ("hnswlib", "hnswlib-nonative"):
+        if library == "hnswlib-nonative":
+            sys.path.insert(0, str(NONATIVE_DIR))
         import hnswlib
 
+        # Never time one build under the other's name: check where the module was loaded from.
+        from_nonative = pathlib.Path(hnswlib.__file__).resolve().is_relative_to(NONATIVE_DIR.resolve())
+        if from_nonative != (library == "hnswlib-nonative"):
+            raise RuntimeError(f"{library}: hnswlib was loaded from {hnswlib.__file__}")
         index = hnswlib.Index(space="l2", dim=base.shape[1])
         index.init_index(max_elements=len(base), M=m, ef_construction=efc, random_seed=seed)
         index.set_num_threads(1)

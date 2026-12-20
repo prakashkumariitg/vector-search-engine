@@ -1,0 +1,58 @@
+"""bench/plot.py: draws from a results folder, keeps each library's colour fixed, and puts the settings and the
+environment on the image."""
+
+import json
+import sys
+
+import pytest
+
+from conftest import REPO
+
+pytest.importorskip("matplotlib")
+sys.path.insert(0, str(REPO / "bench"))
+import compare  # noqa: E402
+import plot  # noqa: E402
+
+
+@pytest.fixture
+def results(tmp_path):
+    rows = []
+    for library, scale in (("hnswlib", 3.0), ("vsearch", 1.0)):  # hnswlib first in the file on purpose
+        for ef, recall, qps in ((10, 0.93, 20000), (40, 0.99, 8000), (160, 1.0, 3000)):
+            rows.append({"library": library, "ef": ef, "recall": recall, "qps_median": qps * scale,
+                         "qps_min": qps * scale * 0.9, "qps_max": qps * scale * 1.1, "build_s_median": 1.0,
+                         "build_s_min": 1.0, "build_s_max": 1.0, "runs": 3})
+    compare.write_csv(tmp_path / "summary.csv", compare.SUMMARY_FIELDS, rows)
+    (tmp_path / "config.json").write_text(json.dumps({"dataset": "data/siftsmall/siftsmall", "k": 10, "m": 16,
+                                                      "ef_construction": 200, "runs": 3}))
+    (tmp_path / "environment.json").write_text(json.dumps({"cpu": "Test CPU 9000", "wsl": True, "os": "Ubuntu",
+                                                           "compiler": "g++ 15", "git_commit": "abcdef123456"}))
+    return tmp_path
+
+
+def test_plot_writes_a_png(results, tmp_path):
+    out = plot.plot(results, tmp_path / "p.png")
+    data = out.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 10_000
+
+
+def test_colour_follows_the_library_not_its_order(results):
+    series = plot.read_summary(results)
+    assert list(series) == ["hnswlib", "vsearch"]  # file order
+    assert plot.series_style("vsearch")["color"] == "#257de0"  # slot 1 regardless of order
+    assert plot.series_style("hnswlib")["color"] == "#f47230"
+    with pytest.raises(ValueError):
+        plot.series_style("faiss")  # a new library needs a fixed colour, never a generated one
+
+
+def test_points_are_sorted_by_ef_with_their_ranges(results):
+    v = plot.read_summary(results)["vsearch"]
+    assert [p["ef"] for p in v] == [10, 40, 160]
+    assert all(p["qps_min"] <= p["qps_median"] <= p["qps_max"] for p in v)
+
+
+def test_subtitle_carries_settings_and_environment(results):
+    text = plot.subtitle(results)
+    for needle in ("siftsmall", "M=16", "efConstruction=200", "3 interleaved runs", "Test CPU 9000", "WSL2",
+                   "abcdef1"):
+        assert needle in text, needle
