@@ -20,8 +20,8 @@ def random(n, seed, dim=DIM):
     return np.random.default_rng(seed).standard_normal((n, dim), dtype=np.float32)
 
 
-def build(metric="l2", n=1500, seed=1, **params):
-    base = random(n, seed)
+def build(metric="l2", n=1500, data_seed=1, **params):  # params go to Index (m, ef_construction, seed)
+    base = random(n, data_seed)
     index = vsearch.Index(DIM, metric=metric, **params)
     index.add(np.arange(n), base)
     return index, base
@@ -198,7 +198,7 @@ def bench(*args):
     out = subprocess.run([str(tool), "--data", str(SIFT), "--index", "hnsw", "--m", "16", "--efc", "200", "--ef",
                           ",".join(map(str, EFS)), "--k", "10", "--repeats", "1", *map(str, args)],
                          check=True, capture_output=True, text=True).stdout
-    table = out.split("efSearch", 1)[1]
+    table = out.split("efSearch", 1)[1].split("\n\n", 1)[0]  # the table ends at the first blank line
     rows = re.findall(r"^\s*(\d+)\s+([0-9.]+)\s", table, flags=re.M)
     return {int(ef): float(recall) for ef, recall in rows}, out
 
