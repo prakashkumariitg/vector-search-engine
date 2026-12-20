@@ -40,7 +40,12 @@ its own research problem).
 
 - One thread is byte-identical to `add` in order, for L2 and cosine, continuing an index that already has nodes.
 - 2, 4, 8, 16 threads on 6,000 clustered points: the checker passes, the levels are the same (layer sizes equal),
-  recall@10 within 0.02 of the one-thread build. (The graphs do differ: 176 / 560 / 851 / 1,580 of 6,000 layer-0
+  and recall@10 at ef 32 is at least 0.742, the worst of 12 serial seeds. **First version was wrong:** it required
+  recall within ±0.02 of the one-thread build, a number I'd called "the seed spread" without measuring it. CI's
+  TSan job, on a slower 4-core runner, got 0.822 against 0.8015 at 16 threads and failed (no race reported).
+  Measured since: recall across 12 serial seeds is 0.742–0.847 (spread 0.105, about the same at ef 64 and 128:
+  some seeds give worse graphs on this clustered data), while parallel builds at one seed vary about ±0.02 either
+  way. The claim is "no worse than an unlucky serial seed", so the check is one-sided against that floor. (The graphs do differ: 176 / 560 / 851 / 1,580 of 6,000 layer-0
   lists at 2 / 4 / 8 / 16 threads.)
 - m = 2 (many layers, many entry-point changes) on 8 threads, 3 rounds: the checker passes.
 - Crowded small graphs: 400 points, 16 threads, 40 rounds, each checked (the cases above come up often).
