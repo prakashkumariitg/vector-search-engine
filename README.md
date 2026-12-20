@@ -147,6 +147,11 @@ index = vsearch.Index.load("sift.vsh")           # vsearch.FormatError (a ValueE
 On SIFT-small, Python's recall@10 equals the bench's, the answers are equal per query, and the saved files are
 byte-identical.
 
+Against hnswlib (in progress; the write-up and plot come next): `python bench/compare.py` builds both with matched
+settings from `bench/compare_config.json` and times them the same way: one thread each, pinned, the same batch
+call, only queries timed, three interleaved runs in separate processes. It writes recall, QPS (median and range)
+and build time to CSV, with the environment next to them.
+
 Inputs must be float32 and C-contiguous, or `ValueError` says how to fix them; a batch is checked whole before
 anything is added; results are padded with id −1 / distance inf when the index has fewer than k vectors. The Python
 answers are tested bit-for-bit equal to the C++ index's ([ADR 0019](docs/decisions/0019-python-api-contract.md)).
@@ -173,6 +178,7 @@ design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), 
 | `tools/bench.cpp` | The benchmark |
 | `examples/quickstart.cpp` | The README's usage example, run as a test |
 | `python/` | The Python module (pybind11), `vsearch_tools.py` (fvecs / ivecs, recall@k) and the tests; `tools/reference_search.cpp` gives the C++ answers and files they must equal |
+| `bench/` | `compare.py`, the comparison with hnswlib, and its committed settings |
 | `scripts/` | Dataset download and generation, the results runner |
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md` | Full results, method and day-by-day measurements |
