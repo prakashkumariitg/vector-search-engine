@@ -79,9 +79,13 @@ TEST_F(Sift1MTest, HasTheDocumentedShapeAndSizes) {
 TEST_F(Sift1MTest, BruteForceReproducesTheOfficialGroundTruthOnASample) {
   const Sift1M& d = *data_;
 #if defined(_MSC_VER)
-#pragma warning(suppress : 4996)  // MSVC deprecates std::getenv (thread safety of the environment); a read is fine
+#pragma warning(push)
+#pragma warning(disable : 4996)  // MSVC deprecates std::getenv (thread safety of the environment); a read is fine
 #endif
   const char* env = std::getenv("VSEARCH_SIFT1M_QUERIES");
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
   const std::size_t sample = env ? std::stoul(env) : 100;
   ASSERT_GE(sample, 1u);
   ASSERT_LE(sample, d.queries.rows);
