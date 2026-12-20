@@ -8,7 +8,7 @@
 // Zero-copy and threads (session 3): inputs are read in place (the address C++ uses is exposed to the tests as
 // _last_input_address); results are numpy-owned arrays filled in place. add and search release the GIL while the
 // C++ runs, so other Python threads keep going. That removes the GIL's protection, so a reader-writer lock takes
-// its place: any number of searches at once (search is const, its visited table thread_local), add alone. Order:
+// its place: any number of searches at once (search is const and borrows its own visited table), add alone. Order:
 // release the GIL, then lock; nothing under the lock needs the GIL, so the two can't deadlock.
 //
 // Writers go first (turnstile): glibc's shared_mutex lets new readers in while a writer waits, so steady searches

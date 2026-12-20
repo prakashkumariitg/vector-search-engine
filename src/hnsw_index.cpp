@@ -1,9 +1,13 @@
 #include "vsearch/hnsw_index.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <exception>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 #include "check_vector.hpp"
 #include "vsearch/distance.hpp"
@@ -123,8 +127,10 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> input, std::s
     ++computed;
     return metric_distance(metric_, query, vector_of(n));
   };
-  // Scratch for the visited marks: one per thread, so concurrent searches don't share it (ADR 0010).
-  thread_local VisitedTable visited;
+  // Scratch for the visited marks, borrowed for this search only, so concurrent searches never share one
+  // (ADR 0010, 0024).
+  const VisitedPool::Lease lease = search_visited_.borrow();
+  VisitedTable& visited = *lease;
   // Zoom in through the upper layers greedily, then one wide beam on layer 0.
   const NodeId start[] = {greedy_descent(graph_.entry_point(), graph_.max_level(), 0, distance, visited)};
   auto results = search_layer(start, std::max(ef, k), layer_links(0), distance, visited);
@@ -132,6 +138,52 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> input, std::s
   if (results.size() > k) results.resize(k);
   for (SearchResult& r : results) r.id = ids_[r.id];  // node number -> user id
   if (stats != nullptr) stats->distance_computations = computed;
+  return results;
+}
+
+std::vector<std::vector<SearchResult>> HnswIndex::search_many(std::span<const float> queries, std::size_t k,
+                                                              std::size_t ef, std::size_t threads,
+                                                              SearchStats* stats) const {
+  if (queries.size() % dim_ != 0) throw std::invalid_argument("queries must hold a whole number of vectors");
+  const std::size_t n = queries.size() / dim_;
+  if (threads == 0) threads = std::max(1u, std::thread::hardware_concurrency());
+  threads = std::min(threads, std::max<std::size_t>(n, 1));
+
+  std::vector<std::vector<SearchResult>> results(n);  // sized up front: each slot is written by one thread only
+  std::atomic<std::size_t> next{0};                   // the next query nobody has taken yet
+  std::atomic<bool> failed{false};
+  std::exception_ptr error;  // the first exception; guarded by error_mutex
+  std::mutex error_mutex;
+  std::vector<std::size_t> computed(threads, 0);  // per thread, summed after join
+
+  auto work = [&](std::size_t t) {
+    SearchStats s;
+    for (std::size_t i = next.fetch_add(1, std::memory_order_relaxed); i < n && !failed.load(std::memory_order_relaxed);
+         i = next.fetch_add(1, std::memory_order_relaxed)) {
+      try {
+        results[i] = search(queries.subspan(i * dim_, dim_), k, ef, &s);
+      } catch (...) {
+        const std::lock_guard<std::mutex> lock(error_mutex);
+        if (!error) error = std::current_exception();
+        failed.store(true, std::memory_order_relaxed);
+        return;
+      }
+      computed[t] += s.distance_computations;
+    }
+  };
+  if (threads == 1) {
+    work(0);  // no thread to start
+  } else {
+    std::vector<std::thread> pool;
+    pool.reserve(threads);
+    for (std::size_t t = 0; t < threads; ++t) pool.emplace_back(work, t);
+    for (std::thread& th : pool) th.join();  // join: everything the threads wrote is visible from here
+  }
+  if (error) std::rethrow_exception(error);
+  if (stats != nullptr) {
+    stats->distance_computations = 0;
+    for (const std::size_t c : computed) stats->distance_computations += c;
+  }
   return results;
 }
 

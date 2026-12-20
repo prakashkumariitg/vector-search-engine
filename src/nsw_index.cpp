@@ -68,8 +68,9 @@ std::vector<SearchResult> NswIndex::search(std::span<const float> input, std::si
   const std::span<const float> query = detail::prepare(input, dim_, metric_, "query", buffer);
   if (k == 0 || size() == 0) return {};
 
-  // Scratch for the visited marks: one per thread, so concurrent searches don't share it (ADR 0010).
-  thread_local VisitedTable visited;
+  // Scratch for the visited marks, borrowed for this search only (ADR 0010, 0024).
+  const VisitedPool::Lease lease = search_visited_.borrow();
+  VisitedTable& visited = *lease;
   const NodeId entry[] = {kEntryPoint};
   auto results = search_layer(
       entry, std::max(ef, k), [&](NodeId n) -> const std::vector<NodeId>& { return links_[n]; },

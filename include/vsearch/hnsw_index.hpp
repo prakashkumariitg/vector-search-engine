@@ -69,6 +69,14 @@ class HnswIndex {
   std::vector<SearchResult> search(std::span<const float> query, std::size_t k, std::size_t ef,
                                    SearchStats* stats = nullptr) const;
 
+  // Searches many queries at once on `threads` threads (0: one per hardware thread). `queries` holds n * dim()
+  // floats, row after row; result i belongs to query i and equals search(query i, k, ef). Safe because search only
+  // reads the index and each thread has its own visited table; no add() may run at the same time (ADR 0024).
+  // Throws std::invalid_argument if queries.size() isn't a multiple of dim(); a query that search() would reject
+  // stops the batch and its exception is rethrown here. If stats is given, it receives the total distance count.
+  std::vector<std::vector<SearchResult>> search_many(std::span<const float> queries, std::size_t k, std::size_t ef,
+                                                     std::size_t threads, SearchStats* stats = nullptr) const;
+
   std::size_t dim() const { return dim_; }
   Metric metric() const { return metric_; }
   std::size_t size() const { return ids_.size(); }
@@ -148,7 +156,8 @@ class HnswIndex {
   std::vector<float> data_;    // row-major, one row per node
   std::vector<VectorId> ids_;  // node -> user id
   std::unordered_map<VectorId, NodeId> node_of_;
-  VisitedTable visited_;  // scratch for insertion searches
+  VisitedTable visited_;                // scratch for insertion searches
+  mutable VisitedPool search_visited_;  // scratch for searches, one table per concurrent search (ADR 0024)
 };
 
 }  // namespace vsearch

@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(VSEARCH_BUILD_TESTS "Build the tests" ON)
 option(VSEARCH_SANITIZE "Build with AddressSanitizer and UBSan (GCC/Clang)" OFF)
+option(VSEARCH_TSAN "Build with ThreadSanitizer (GCC/Clang; not with VSEARCH_SANITIZE)" OFF)
 option(VSEARCH_WERROR "Treat warnings as errors" ON)
 option(VSEARCH_BUILD_PYTHON "Build the Python module (pybind11; see ADR 0018 for where it runs)" OFF)
 
@@ -33,6 +34,13 @@ endif()
 if(VSEARCH_SANITIZE AND NOT MSVC)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
   add_link_options(-fsanitize=address,undefined)
+endif()
+if(VSEARCH_TSAN AND NOT MSVC)
+  if(VSEARCH_SANITIZE)
+    message(FATAL_ERROR "ThreadSanitizer can't be combined with AddressSanitizer: pick one")
+  endif()
+  add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=thread)
 endif()
 
 add_library(vsearch
@@ -119,6 +127,7 @@ if(VSEARCH_BUILD_TESTS)
     tests/test_recall_floor.cpp
     tests/test_sift1m.cpp
     tests/test_distance_kernels.cpp
+    tests/test_concurrent_search.cpp
   )
   target_link_libraries(vsearch_tests PRIVATE vsearch vsearch_warnings GTest::gtest_main)
   target_compile_definitions(vsearch_tests PRIVATE VSEARCH_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
