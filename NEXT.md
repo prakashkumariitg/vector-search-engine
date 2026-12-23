@@ -29,9 +29,14 @@
   `--drop-floats`, `quantization_ab.py --configs/--variants/--threads`, clustered 100k set. Re-rank 20 at float recall:
   1.15–1.20× (100k, codes fit L3), 1.38–1.52× (SIFT-1M, 16 threads), ~1.0× (SIFT-1M, 1 thread). Codes only: SIFT-1M
   673 → 307 MiB. 1 test, 6 plants (5 caught, 1 not a bug).
-- **Next: B8 session 4: tombstone deletes** (PLAN.md: deleted vectors never returned; recall after 10% deletes
-  measured), then the gate B8 run.
-- **Exact next command:** none yet (session 4 starts with the delete design: marks, search skipping, ADR).
+- **B8 session 4 (23 Dec): tombstone deletes.** ADR 0033: `remove(id)`, the accept filter in `search_layer` (stop
+  only with a full live beam), rule 8 with tombstones, save refuses, Python `Index.remove`, `bench/delete_study.py`.
+  SIFT-1M 10% deleted: 0 returned, recall ef 80 0.9740 → 0.9775, QPS 0.87–0.94× at equal recall. 7 tests (179 C++),
+  7 plants caught.
+- **Next: the gate B8 run (PLAN.md row B8):** fresh clones; quantization A/B (1 and 16 threads) and the delete study
+  from the clone; TSan; CI; `docs/retrospective-b8.md`; PLAN.md B8 marked passed.
+- **Exact next command (WSL, a fresh clone):** `taskset -c 2 python bench/delete_study.py --share 0.1` after
+  `scripts/setup_wsl.sh` and copying the SIFT-1M files and saved index.
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.

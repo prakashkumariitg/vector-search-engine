@@ -11,7 +11,7 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
 > build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib on one thread, 2–4% ahead on 16).
-> 172 C++ and 103 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
+> 179 C++ and 104 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
 > forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
 > [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md).
 
@@ -409,6 +409,20 @@ Re-ranking 20 gives float32 recall exactly. But on one thread on SIFT-1M, **no s
 **Codes only** (`drop_float_vectors()`, `--drop-floats`): SIFT-1M index 673 → **307 MiB**, recall 0.9740 → 0.9658 at
 ef 80; search-only (no adds, no re-ranking, no save).
 
+## Deletes (tombstones)
+
+`index.remove(id)` / `Index.remove(ids)`: the vector is never returned again, but its node stays in the graph as a
+road for other searches ([ADR 0033](docs/decisions/0033-tombstone-deletes.md); `bench/delete_study.py`). SIFT-1M,
+one thread, recall against the truth recomputed over the vectors left:
+
+| | 10% deleted | 30% deleted |
+|---|---:|---:|
+| deleted ids returned (10,000 queries × 7 ef) | 0 | 0 |
+| recall@10 at ef 80 (before: 0.9740) | 0.9775 | 0.9838 |
+| QPS ÷ before, at equal recall 0.93–0.99 | 0.87–0.94× | 0.84–0.89× |
+
+Memory isn't reclaimed, and `save` refuses while anything is deleted (format v1 has no deletion marks).
+
 ## Design decisions
 
 Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exact search as ground truth (0002),
@@ -418,7 +432,7 @@ design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), 
 Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
 comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028),
 why vsearch is behind hnswlib and FAISS (0029), round 2: int8 scalar quantization (0030),
-searching the graph on codes (0031), codes only and where int8 pays (0032).
+searching the graph on codes (0031), codes only and where int8 pays (0032), tombstone deletes (0033).
 
 ## Structure
 
