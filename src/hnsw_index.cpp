@@ -47,6 +47,22 @@ void HnswIndex::require_floats(const char* what) const {
   }
 }
 
+bool HnswIndex::remove(VectorId id) {
+  const auto it = node_of_.find(id);
+  if (it == node_of_.end()) return false;
+  deleted_[it->second] = 1;
+  node_of_.erase(it);
+  ++deleted_count_;
+  return true;
+}
+
+void HnswIndex::require_no_deletions() const {
+  if (deleted_count_ > 0) {
+    throw std::logic_error("save: " + std::to_string(deleted_count_) +
+                           " vectors are deleted and file format v1 can't record that; rebuild without them first");
+  }
+}
+
 void HnswIndex::set_rerank(std::size_t candidates) {
   if (candidates > 0) require_floats("re-ranking");
   rerank_ = candidates;
@@ -77,7 +93,7 @@ void HnswIndex::add_with_level(VectorId id, std::span<const float> input, int le
 }
 
 void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
-  if (size() >= LayeredGraph::kNoNode) throw std::length_error("too many vectors");
+  if (node_count() >= LayeredGraph::kNoNode) throw std::length_error("too many vectors");
 
   // Read the entry point and top layer BEFORE adding the node: add_node makes a taller node the entry point,
   // and the new node must not start its search from itself.
@@ -88,6 +104,7 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
   data_.insert(data_.end(), vector.begin(), vector.end());
   encode_last();
   ids_.push_back(id);
+  deleted_.push_back(0);
   node_of_.emplace(id, node);
   if (entry == LayeredGraph::kNoNode) return;  // the first node: nothing to link to
 
@@ -129,7 +146,7 @@ void HnswIndex::add_many(std::span<const VectorId> ids, std::span<const float> v
   require_floats("add");
   if (vectors.size() != ids.size() * dim_) throw std::invalid_argument("vectors must hold ids.size() * dim() floats");
   const std::size_t n = ids.size();
-  if (size() + n >= LayeredGraph::kNoNode) throw std::length_error("too many vectors");
+  if (node_count() + n >= LayeredGraph::kNoNode) throw std::length_error("too many vectors");
   auto row = [&](std::size_t i) { return vectors.subspan(i * dim_, dim_); };
 
   // Check everything first: a bad row or id leaves the index unchanged.
@@ -146,8 +163,8 @@ void HnswIndex::add_many(std::span<const VectorId> ids, std::span<const float> v
   // Phase A, one thread: every node, vector and id, levels drawn in order (as add() would). Nothing grows after
   // this, so the threads never see an array move. add_node makes taller nodes the entry point at once; put the
   // old one back: a node becomes the entry point only once it is linked.
-  reserve(size() + n);
-  const NodeId first = static_cast<NodeId>(size());
+  reserve(node_count() + n);
+  const NodeId first = static_cast<NodeId>(node_count());
   const NodeId old_entry = graph_.entry_point();
   const int old_top = graph_.max_level();
   for (std::size_t i = 0; i < n; ++i) {
@@ -156,6 +173,7 @@ void HnswIndex::add_many(std::span<const VectorId> ids, std::span<const float> v
     data_.insert(data_.end(), v.begin(), v.end());
     encode_last();
     ids_.push_back(ids[i]);
+    deleted_.push_back(0);
     node_of_.emplace(ids[i], node);
   }
   graph_.set_entry_point(old_entry, old_top);
@@ -253,12 +271,25 @@ GraphReport HnswIndex::check() const {
   GraphReport r = check_graph(graph_);
   const std::size_t n = graph_.size();  // rule 8: the index's tables agree with the graph
   if (ids_.size() != n) r.add(std::to_string(ids_.size()) + " ids for " + std::to_string(n) + " nodes");
-  if (node_of_.size() != ids_.size()) {
-    r.add("id map has " + std::to_string(node_of_.size()) + " entries for " + std::to_string(ids_.size()) + " ids");
+  if (deleted_.size() != ids_.size()) {
+    r.add(std::to_string(deleted_.size()) + " deletion marks for " + std::to_string(ids_.size()) + " nodes");
+    return r;
+  }
+  const std::size_t marked = static_cast<std::size_t>(std::count(deleted_.begin(), deleted_.end(), 1));
+  if (marked != deleted_count_) {
+    r.add(std::to_string(marked) + " nodes marked deleted, the count says " + std::to_string(deleted_count_));
+  }
+  if (node_of_.size() != ids_.size() - marked) {
+    r.add("id map has " + std::to_string(node_of_.size()) + " entries for " + std::to_string(ids_.size() - marked) +
+          " live nodes");
   }
   for (NodeId node = 0; node < ids_.size(); ++node) {
     const auto it = node_of_.find(ids_[node]);
-    if (it == node_of_.end() || it->second != node) {
+    if (deleted_[node] != 0) {  // a tombstone: its id is free, or belongs to a newer, live node
+      if (it != node_of_.end() && (it->second == node || deleted_[it->second] != 0)) {
+        r.add("deleted node " + std::to_string(node) + ": id " + std::to_string(ids_[node]) + " still maps to it");
+      }
+    } else if (it == node_of_.end() || it->second != node) {
       r.add("node " + std::to_string(node) + ": id " + std::to_string(ids_[node]) + " doesn't map back to it");
     }
   }
@@ -275,11 +306,11 @@ GraphReport HnswIndex::check() const {
 void HnswIndex::quantize() {
   require_floats("quantize");
   if (metric_ == Metric::kInnerProduct) throw std::invalid_argument("quantized search supports l2 and cosine only");
-  if (size() == 0) throw std::logic_error("quantize() needs vectors to train on");
+  if (node_count() == 0) throw std::logic_error("quantize() needs vectors to train on");
   ScalarQuantizer q = ScalarQuantizer::train(data_, dim_);
   std::vector<std::uint8_t> codes(data_.size());
   std::size_t clamped = 0;
-  for (std::size_t node = 0; node < size(); ++node) {
+  for (std::size_t node = 0; node < node_count(); ++node) {
     clamped += q.encode(vector_of(static_cast<NodeId>(node)), {codes.data() + node * dim_, dim_});
   }
   quantizer_.emplace(std::move(q));  // nothing above changed the index, so a throw leaves it as it was
@@ -296,6 +327,7 @@ void HnswIndex::encode_last() {
 }
 
 void HnswIndex::reserve(std::size_t n) {
+  deleted_.reserve(n);
   if (!floats_dropped_) data_.reserve(n * dim_);
   if (quantizer_) codes_.reserve(n * dim_);
   ids_.reserve(n);
@@ -307,7 +339,7 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> input, std::s
                                             SearchStats* stats) const {
   std::vector<float> buffer;
   const std::span<const float> query = detail::prepare(input, dim_, metric_, "query", buffer);
-  if (k == 0 || size() == 0) return {};
+  if (k == 0 || size() == 0) return {};  // nothing live to return
 
   // Scratch for the visited marks, borrowed for this search only, so concurrent searches never share one
   // (ADR 0010, 0024).
@@ -327,8 +359,7 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> input, std::s
     const char* p = reinterpret_cast<const char*>(data_.data() + static_cast<std::size_t>(n) * dim_);
     for (std::size_t line = 0; line < lines; ++line) prefetch_read(p + line * 64);
   };
-  auto results = lines == 0 ? search_layer(start, std::max(ef, k), layer_links(0), distance, visited)
-                            : search_layer(start, std::max(ef, k), layer_links(0), distance, visited, prefetch);
+  auto results = layer0(start, std::max(ef, k), distance, visited, lines == 0, prefetch);
 
   if (results.size() > k) results.resize(k);
   for (SearchResult& r : results) r.id = ids_[r.id];  // node number -> user id
@@ -352,8 +383,7 @@ std::vector<SearchResult> HnswIndex::search_quantized(std::span<const float> que
     const auto* p = reinterpret_cast<const char*>(codes_.data() + static_cast<std::size_t>(n) * dim_);
     for (std::size_t line = 0; line < lines; ++line) prefetch_read(p + line * 64);
   };
-  auto results = lines == 0 ? search_layer(start, std::max(ef, k), layer_links(0), distance, visited)
-                            : search_layer(start, std::max(ef, k), layer_links(0), distance, visited, prefetch);
+  auto results = layer0(start, std::max(ef, k), distance, visited, lines == 0, prefetch);
 
   if (rerank_ > 0) {
     if (results.size() > rerank_) results.resize(std::max(rerank_, k));

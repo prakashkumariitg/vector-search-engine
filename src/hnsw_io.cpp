@@ -121,7 +121,8 @@ std::vector<unsigned char> read_all(std::istream& in) {
 
 void HnswIndex::save(std::ostream& out) const {
   require_floats("save");
-  const std::size_t n = size();
+  require_no_deletions();
+  const std::size_t n = node_count();
   // The exact file size, reserved up front: growing by doubling would briefly hold the old and the new buffer
   // (on SIFT-1M a 588 MiB file raised the process peak by ~430 MiB). Checked against the bytes written below.
   std::size_t expected = sizeof kMagic + 6 * 4 + 8 * 8 + 8;  // header: 6 u32 and 8 u64 fields; checksum
@@ -167,6 +168,7 @@ void HnswIndex::save(std::ostream& out) const {
 
 void HnswIndex::save(const std::filesystem::path& path) const {
   require_floats("save");  // before creating the temporary file, so a refused save leaves nothing behind
+  require_no_deletions();
   // Write a temporary file next to the target, then rename it over the target. Rename within one directory is
   // atomic, so the target is always either the old complete file or the new complete file.
   std::filesystem::path tmp = path;
@@ -264,6 +266,7 @@ HnswIndex HnswIndex::load(std::istream& in) {
   r.need(static_cast<std::size_t>(n) * 12, "the ids and levels");
   std::vector<std::uint32_t> levels(static_cast<std::size_t>(n));
   index.ids_.resize(static_cast<std::size_t>(n));
+  index.deleted_.assign(static_cast<std::size_t>(n), 0);  // format v1: nothing deleted
   std::size_t lists = 0;
   for (std::size_t node = 0; node < n; ++node) {
     index.ids_[node] = r.u64();

@@ -116,9 +116,17 @@ class HnswIndex {
   void drop_float_vectors();
   bool has_float_vectors() const { return !floats_dropped_; }
 
+  // Tombstone delete (ADR 0033): the vector is never returned again, but its node stays in the graph as a road for
+  // other searches (removing it could cut nodes off). Its id becomes free: adding it again makes a new node. Memory
+  // isn't reclaimed (rebuild to compact). Returns false if the id isn't in the index. Like add, not while searches
+  // or adds run. While any vector is deleted, save() throws std::logic_error (format v1 has no deletion marks).
+  bool remove(VectorId id);
+  std::size_t deleted_count() const { return deleted_count_; }
+
   std::size_t dim() const { return dim_; }
   Metric metric() const { return metric_; }
-  std::size_t size() const { return ids_.size(); }
+  std::size_t size() const { return ids_.size() - deleted_count_; }  // live vectors (deleted ones not counted)
+  std::size_t node_count() const { return ids_.size(); }             // graph nodes, tombstones included
   bool contains(VectorId id) const { return node_of_.contains(id); }
   const HnswParams& params() const { return params_; }
   const LayeredGraph& graph() const { return graph_; }  // for tests and invariant checks
@@ -162,7 +170,7 @@ class HnswIndex {
     Memory m;
     m.vector_bytes = data_.capacity() * sizeof(float);
     m.code_bytes = codes_.capacity() + (quantizer_ ? 2 * dim_ * sizeof(float) : 0);
-    m.id_bytes = ids_.capacity() * sizeof(VectorId) + node_of_.bucket_count() * sizeof(void*) +
+    m.id_bytes = ids_.capacity() * sizeof(VectorId) + deleted_.capacity() + node_of_.bucket_count() * sizeof(void*) +
                  node_of_.size() * (sizeof(void*) + sizeof(std::pair<const VectorId, NodeId>));
     m.graph = graph_.memory();
     return m;
@@ -189,6 +197,19 @@ class HnswIndex {
     }
     return from;
   }
+  // The layer-0 beam of a query: with or without prefetching, and with the deletion filter only if anything is
+  // deleted (so an index without deletes runs exactly the unfiltered search).
+  template <typename DistanceFn, typename PrefetchFn>
+  std::vector<SearchResult> layer0(std::span<const NodeId> start, std::size_t ef, DistanceFn& distance,
+                                   VisitedTable& visited, bool no_prefetch, PrefetchFn& prefetch) const {
+    if (deleted_count_ == 0) {
+      return no_prefetch ? search_layer(start, ef, layer_links(0), distance, visited)
+                         : search_layer(start, ef, layer_links(0), distance, visited, prefetch);
+    }
+    auto live = [this](NodeId n) { return deleted_[n] == 0; };
+    return no_prefetch ? search_layer(start, ef, layer_links(0), distance, visited, NoPrefetch{}, live)
+                       : search_layer(start, ef, layer_links(0), distance, visited, prefetch, live);
+  }
   struct BuildLocks;  // add_many's locks: one for the entry point, striped ones for link lists (hnsw_index.cpp)
   // Links an already-added node into the graph while other threads do the same (add_many).
   void link_concurrently(NodeId node, BuildLocks& locks);
@@ -202,7 +223,9 @@ class HnswIndex {
   LevelGenerator levels_;
   LayeredGraph graph_;
   std::vector<float> data_;    // row-major, one row per node
-  std::vector<VectorId> ids_;  // node -> user id
+  std::vector<VectorId> ids_;  // node -> user id (a deleted node keeps its old id)
+  std::vector<std::uint8_t> deleted_;  // node -> 1 if removed (a tombstone)
+  std::size_t deleted_count_ = 0;
   std::unordered_map<VectorId, NodeId> node_of_;
   VisitedTable visited_;                      // scratch for insertion searches
   mutable VisitedPool search_visited_;        // scratch for searches, one table per concurrent search (ADR 0024)
@@ -213,6 +236,7 @@ class HnswIndex {
   std::size_t rerank_ = 0;                    // see set_rerank
   bool floats_dropped_ = false;               // see drop_float_vectors
   void require_floats(const char* what) const;
+  void require_no_deletions() const;  // save: format v1 has no deletion marks (ADR 0033)
 };
 
 }  // namespace vsearch

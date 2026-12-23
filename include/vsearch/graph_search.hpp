@@ -25,6 +25,11 @@ struct NoPrefetch {
   void operator()(NodeId /*node*/) const {}
 };
 
+// Accepts every node: the default for search_layer's accept (no deletions).
+struct AcceptAll {
+  bool operator()(NodeId /*node*/) const { return true; }
+};
+
 // Returns up to ef nodes, closest first (ties by id), found by best-first search from the entry points.
 //   neighbours(NodeId)  -> a range of NodeId: the node's links on this layer
 //   distance(NodeId)    -> float: the node's distance to the query (smaller = closer)
@@ -34,9 +39,14 @@ struct NoPrefetch {
 // Each node's distance is computed at most once. With ef >= the number of nodes reachable from the entry
 // points, every reachable node is examined, so the result is exact. Throws std::invalid_argument if ef is 0.
 // `visited` is scratch space, reused across calls to avoid allocating (start() is called here).
-template <typename NeighboursFn, typename DistanceFn, typename PrefetchFn = NoPrefetch>
+// accept (ADR 0033): with a filter, every node is still walked through (deleted nodes are roads), but only accepted
+// nodes enter the results, and the search stops early only once the results are full (else ef live results could be
+// cut short behind deleted nodes). With AcceptAll the loop compiles to exactly the unfiltered search.
+template <typename NeighboursFn, typename DistanceFn, typename PrefetchFn = NoPrefetch, typename AcceptFn = AcceptAll>
 std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std::size_t ef, NeighboursFn&& neighbours,
-                                       DistanceFn&& distance, VisitedTable& visited, PrefetchFn&& prefetch = {}) {
+                                       DistanceFn&& distance, VisitedTable& visited, PrefetchFn&& prefetch = {},
+                                       AcceptFn&& accept = {}) {
+  constexpr bool kFiltered = !std::is_same_v<std::decay_t<AcceptFn>, AcceptAll>;
   if (ef == 0) throw std::invalid_argument("ef must be at least 1");
 
   auto worse = [](const SearchResult& a, const SearchResult& b) { return closer(b, a); };
@@ -50,6 +60,9 @@ std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std
     const SearchResult hit{node, distance(node)};
     if (results.size() < ef || closer(hit, results.top())) {
       candidates.push(hit);
+      if constexpr (kFiltered) {
+        if (!accept(node)) return;  // walked through, never a result
+      }
       results.push(hit);
       if (results.size() > ef) results.pop();  // evict the worst
     }
@@ -63,7 +76,11 @@ std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std
     const SearchResult c = candidates.top();
     // c is the closest unexpanded node. If even c is worse than the worst result, no candidate can improve
     // the results (assuming good nodes are reached through good nodes): stop.
-    if (closer(results.top(), c)) break;
+    if constexpr (kFiltered) {
+      if (results.size() >= ef && closer(results.top(), c)) break;
+    } else {
+      if (closer(results.top(), c)) break;
+    }
     candidates.pop();
     if constexpr (std::is_same_v<std::decay_t<PrefetchFn>, NoPrefetch>) {
       // No prefetching (building, NSW, prefetch_lines 0): the original one-pass loop. The two passes below cost

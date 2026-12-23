@@ -206,6 +206,29 @@ class Index {
     return py::make_tuple(ids, distances);
   }
 
+  // Tombstone deletes (ADR 0033): returns how many of the ids were in the index (unknown or repeated ids count 0).
+  // A writer, like add.
+  std::size_t remove(const py::array& ids_in) {
+    const char kind = ids_in.dtype().kind();
+    if ((kind != 'i' && kind != 'u') || ids_in.ndim() != 1) {
+      throw py::value_error("ids must be a 1-D integer array, got " + dtype_name(ids_in));
+    }
+    const auto converted = py::array_t<std::int64_t, py::array::forcecast>::ensure(ids_in);
+    const auto v = converted.unchecked<1>();
+    std::vector<vsearch::VectorId> ids;
+    ids.reserve(static_cast<std::size_t>(v.shape(0)));
+    for (py::ssize_t i = 0; i < v.shape(0); ++i) {
+      if (v(i) < 0) throw py::value_error("ids must be >= 0, got " + std::to_string(v(i)));
+      ids.push_back(static_cast<vsearch::VectorId>(v(i)));
+    }
+    py::gil_scoped_release release;
+    std::unique_lock turn(turnstile_);
+    std::unique_lock lock(mutex_);
+    std::size_t removed = 0;
+    for (const vsearch::VectorId id : ids) removed += index_.remove(id) ? 1 : 0;
+    return removed;
+  }
+
   std::size_t size() const {
     std::shared_lock lock = read_lock();  // an add may be running in another thread
     return index_.size();
@@ -352,6 +375,9 @@ PYBIND11_MODULE(vsearch, m) {
       .def_static("load", &Index::load, py::arg("path"),
                   "Read an index saved by Index.save or by C++. Raises FormatError for a bad file, OSError if "
                   "it can't be opened.")
+      .def("remove", &Index::remove, py::arg("ids"),
+           "Delete vectors by id (tombstones: never returned again; memory not reclaimed). Returns how many were "
+           "present. While any are deleted, save raises (format v1 has no deletion marks).")
       .def("__len__", &Index::size)
       .def("__repr__", &Index::repr)
       .def_property_readonly("dim", &Index::dim)

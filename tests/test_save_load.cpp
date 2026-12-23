@@ -296,10 +296,10 @@ TEST(SaveLoadRejects, SelfLinkFailsRule2) {
 
 TEST(SaveLoadRejects, DuplicateIdFailsRule8) {
   // Rule 8 (the index's tables agree) had no test until now: building through add() can never break it, but a
-  // file can. Node 1 gets node 0's id; the id map keeps one entry, so it has 19 entries for 20 ids.
+  // file can. Node 1 gets node 0's id; the id map keeps one entry, so it has 19 entries for 20 live nodes.
   std::string b = to_bytes(build(20, 4, Metric::kL2));
   put(b, kNodes + 12, get(b, kNodes, 8), 8);
   fix_checksum(b);
-  expect_rejected(b, "id map has 19 entries for 20 ids");
+  expect_rejected(b, "id map has 19 entries for 20 live nodes");
   expect_rejected(b, "node 1: id 1000 doesn't map back to it");
 }
