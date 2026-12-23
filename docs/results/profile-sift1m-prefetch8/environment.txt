@@ -1,0 +1,5 @@
+commit 2d46861
+cpu AMD Ryzen 7 7435HS
+os Ubuntu 26.04.1 LTS; kernel 6.18.58.1-microsoft-standard-WSL2
+perf version 7.0.14; g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+pinned to CPU 2; efSearch 80; M 16; efConstruction 200; prefetch default

@@ -9,11 +9,14 @@
 - **B7 session 1 (23 Dec): profile done.** `bench/profile_search.sh` -> `docs/results/profile-sift1m-20261223`,
   ADR 0027: IPC 0.46, 9,709 lines from RAM per query, distance 67% of time (~3/4 of it waiting for the vector's
   first line), visited table 12%, no software prefetch.
-- **Next: B7 session 2, software prefetching in `search_layer`** (vectors and visited bytes of a candidate's
-  neighbours before computing their distances). Predict first; measure with `bench/profile_search.sh` (counters) and
-  `bench/compare.py` (QPS at equal recall).
-- **Exact next command (WSL, repo root):** `bash bench/profile_search.sh docs/results/profile-sift1m-prefetch`
-  after the change (results on disk, never `/tmp`: it is in memory in WSL); close Task Manager first.
+- **B7 session 2 (23 Dec): prefetching done.** ADR 0028: two passes in `search_layer`, 8 lines per vector by
+  default; SIFT-1M 1.31–1.42× faster, IPC 0.75, RAM lines −67%; hnswlib now 1.02–1.07× faster, FAISS 1.00–1.08×.
+  Results: `docs/results/prefetch-ab-20261223`, `profile-sift1m-prefetch8`, `compare-sift1m-1thread-prefetch`.
+- **Next: B7 session 3 (PLAN.md row B7):** the README's "why we are X% below hnswlib" section from the evidence
+  (what is left: visited marks 19%, neighbour lists 14%); optionally the 16-thread comparison with prefetching and
+  prefetching in the build; then the gate B7 run.
+- **Exact next command (WSL, repo root):** `python bench/compare.py --config bench/compare_sift1m_16threads.json --out ~/prof/cmp16`
+  (results on disk, never `/tmp`); close Task Manager first.
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.

@@ -10,7 +10,8 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
-> build (SIFT-1M in 83 s), checked by ThreadSanitizer. 150 C++ and 94 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
+> build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib).
+> 155 C++ and 99 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
 > forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
 > [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md).
 
@@ -160,7 +161,9 @@ efConstruction 200, 3 builds per thread count, interleaved:
 - Raw outputs: [docs/results/build-threads-20261220](docs/results/build-threads-20261220); reproduce with
   `python scripts/build_scaling.py`; [ADR 0025](docs/decisions/0025-parallel-build.md).
 
-## Against hnswlib and FAISS on SIFT-1M
+## Against hnswlib and FAISS on SIFT-1M (before prefetching)
+
+> Measured before prefetching (ADR 0028): with it, the one-thread gap is 1.02–1.07× (see the profiling section).
 
 The same data, M 16, efConstruction 200, the same efSearch sweep and k, the same threads for every library, one
 batch call per pass from Python, warm-up first, each library in its own process, 3 interleaved runs
@@ -233,18 +236,21 @@ in WSL2 whether pinned or not, and absolute QPS moved up to ~15% between session
 with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nonative.sh`, then
 `python bench/compare.py` and `python bench/plot.py bench/results/<run>`.
 
-## Profiling: where search time goes
+## Profiling and prefetching: where search time goes
 
 `bash bench/profile_search.sh` (Linux / WSL2, perf; no root) measures counters per query and samples with call
-stacks on SIFT-1M at efSearch 80, one thread ([ADR 0027](docs/decisions/0027-profiling-search.md);
-results in [docs/results/profile-sift1m-20261223](docs/results/profile-sift1m-20261223), with a flamegraph).
+stacks on SIFT-1M at efSearch 80, one thread ([ADR 0027](docs/decisions/0027-profiling-search.md); results with a
+flamegraph in [docs/results](docs/results/profile-sift1m-20261223)).
 
-- **IPC 0.46** on SIFT-1M (1.05–1.30 on SIFT-small with the same code): search is waiting on memory, with
-  **9,709 cache lines from RAM per query**.
-- **The distance function takes 67% of search time, but ~3/4 of that is one instruction after the first load of each
-  vector** (skid): waiting for the vector, not computing. The visited table is another 12%.
-- **No software prefetching yet** (0 lines), and the hardware prefetcher cannot guess which vector comes next: that
-  is the B7 optimisation.
+- **Before:** IPC 0.46, 9,709 cache lines from RAM per query; the distance function took 67% of search time, ~3/4 of
+  it on the instruction after each vector's first load (skid): waiting for the vector, not computing.
+- **So search now prefetches** ([ADR 0028](docs/decisions/0028-prefetching.md)): the new neighbours of an expanded node
+  are collected first and all their vectors requested (8 cache lines each) before any distance. Answers are
+  bit-identical. **SIFT-1M 1.31–1.42× faster** at the same recall; **IPC 0.75, 3,184 lines from RAM** (−67%).
+- **Against hnswlib and FAISS now** (one thread, equal recall): hnswlib is **1.02–1.07×** and FAISS **1.00–1.08×**
+  faster (was 1.30–1.45× and 1.43–1.51×); p99 latency at ef 80 is the lowest of the three (471 µs).
+
+![Recall vs QPS on SIFT-1M, one search thread, with prefetching](docs/compare-sift1m-1thread-prefetch.png)
 
 ## Known limits
 
@@ -252,8 +258,8 @@ results in [docs/results/profile-sift1m-20261223](docs/results/profile-sift1m-20
   `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
 - **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none); the
   results tables above the "Distance kernels" section predate the kernels.
-- **hnswlib and FAISS are faster:** 1.3–1.5× on one thread, 1.15–1.4× on 16, at equal recall on SIFT-1M (no
-  prefetching or vector-with-links layout here yet).
+- **hnswlib and FAISS are still slightly faster:** 2–7% / 0–8% on one thread at equal recall on SIFT-1M, after
+  prefetching (the 16-thread comparison predates it). What's left waits on the visited marks and neighbour lists.
 - **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
   drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
 - **No deletes, and no search during inserts.** Searches run concurrently, and `add_many` builds in parallel, but
@@ -355,7 +361,7 @@ how recall and speed are measured (0004), beam search (0005), HNSW insert and se
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
 Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
-comparison with hnswlib and FAISS (0026), profiling search with perf (0027).
+comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028).
 
 ## Structure
 

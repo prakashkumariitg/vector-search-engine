@@ -46,3 +46,16 @@ def test_leaf_shares_only_inside_the_marker_and_charges_intrinsics_to_their_func
 
 def test_leaf_shares_with_no_matching_stack():
     assert ps.leaf_shares(["main;load 5"], "HnswIndex::search") == (0.0, [])
+
+
+def test_leaf_shares_all_needs_no_complete_stack_and_skips_loading():
+    folded = [
+        "main;vsearch::HnswIndex::search;search_layer;l2_squared_avx2 30",
+        "_start;l2_squared_avx2;_mm256_mul_ps 30",  # a broken stack: search frames missing, still distance time
+        "main;vsearch::HnswIndex::search;search_layer;first_visit 40",
+        "main;vsearch::HnswIndex::load;read 500",  # loading the index: left out
+        "main;vsearch::check_graph 100",
+    ]
+    assert ps.leaf_shares_all(folded) == [("l2_squared_avx2", pytest.approx(0.6)),
+                                          ("first_visit", pytest.approx(0.4))]
+    assert ps.leaf_shares_all(["main;vsearch::HnswIndex::load 5"]) == []

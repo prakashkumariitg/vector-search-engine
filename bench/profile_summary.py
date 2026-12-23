@@ -1,7 +1,8 @@
 """Summaries for bench/profile_search.sh (ADR 0027): per-query hardware counters, and where search time goes.
 
     python bench/profile_summary.py counters OUT QUERIES   # OUT/*-a.csv minus OUT/*-b.csv, per query
-    python bench/profile_summary.py stacks FOLDED MARKER   # self time inside frames named MARKER
+    python bench/profile_summary.py stacks FOLDED MARKER   # self time inside frames named MARKER, and over all
+                                                           # samples except loading (stacks can be incomplete)
 
 Counters are measured by subtraction: run A does `extra` more search passes than run B, with everything else
 (loading the index, reading the queries, the latency pass) the same, so (A - B) / (extra passes x queries) is the
@@ -73,6 +74,32 @@ def leaf_shares(folded_lines, marker):
     return inside / total, [(name, n / inside) for name, n in self_time.most_common()]
 
 
+# Frames of the index-loading phase (reading the file, checking the graph): not search.
+LOADING = ("HnswIndex::load", "check_graph", "fnv1a", "unreachable")
+
+
+def leaf_shares_all(folded_lines, exclude=LOADING):
+    """Self time per function over every sample whose stack has no frame from `exclude`: needs only the sampled
+    instruction, not a complete call stack. Frame-pointer stacks break for some samples (in the prefetching profile
+    about a quarter of the distance samples had stacks ending at _start), so this is the summary to trust; intrinsics
+    are charged to their function as in leaf_shares. Returns [(function, share), ...] largest first."""
+    total = 0
+    self_time = collections.Counter()
+    for line in folded_lines:
+        line = line.strip()
+        if not line:
+            continue
+        stack, count = line.rsplit(" ", 1)
+        frames = stack.split(";")
+        if any(any(x in f for x in exclude) for f in frames):
+            continue
+        while len(frames) > 1 and frames[-1].startswith("_mm"):
+            frames.pop()
+        self_time[frames[-1]] += int(count)
+        total += int(count)
+    return [] if total == 0 else [(name, n / total) for name, n in self_time.most_common()]
+
+
 def main(argv):
     if len(argv) == 4 and argv[1] == "counters":
         out, queries = pathlib.Path(argv[2]), int(argv[3])
@@ -89,6 +116,11 @@ def main(argv):
         with open(argv[2], encoding="utf-8", errors="replace") as f:
             share, rows = leaf_shares(f, argv[3])
         print(f"samples inside {argv[3]}: {share:.1%} of all; self time inside it:")
+        for name, s in rows[:15]:
+            print(f"  {s:6.1%}  {name[:140]}")
+        with open(argv[2], encoding="utf-8", errors="replace") as f:
+            rows = leaf_shares_all(f)
+        print("self time over all samples except loading the index (needs no complete stack; trust this one):")
         for name, s in rows[:15]:
             print(f"  {s:6.1%}  {name[:140]}")
         return 0
