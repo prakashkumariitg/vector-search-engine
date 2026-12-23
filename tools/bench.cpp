@@ -3,7 +3,7 @@
 //   vsearch_bench [--data PREFIX] [--k K] [--repeats N] [--save-truth FILE]
 //                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
 //                 [--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]
-//                 [--kernel scalar|avx2] [--queries N] [--threads N] [--build-threads N]
+//                 [--kernel scalar|avx2] [--queries N] [--threads N] [--build-threads N] [--prefetch LINES]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
@@ -12,6 +12,7 @@
 // pair in the sweep, the fastest efSearch reaching recall@k >= 0.95.
 // --save-index writes the built HNSW index to FILE (timed); --load-index reads one instead of building (timed,
 // and its M / efConstruction come from the file). Both take a single (M, efC) pair.
+// --prefetch LINES: HNSW search prefetches that many cache lines of each new neighbour's vector (0: off; ADR 0028).
 
 #include <algorithm>
 #include <chrono>
@@ -68,6 +69,7 @@ struct Options {
   std::size_t queries = 0;        // 0: all; else the first N queries (and their ground-truth rows)
   std::size_t threads = 1;        // HNSW only: timed passes use search_many on this many threads (ADR 0024)
   std::size_t build_threads = 0;  // HNSW only: 0 builds with add() in order; N builds with add_many on N threads
+  long prefetch = -1;             // HNSW only: -1 keeps the index's default; else set_prefetch_lines (ADR 0028)
 };
 
 std::vector<std::size_t> parse_list(const std::string& text) {
@@ -87,7 +89,7 @@ std::vector<std::size_t> parse_list(const std::string& text) {
                "error: %s\nusage: vsearch_bench [--data PREFIX] [--k K] [--repeats N] "
                "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
                "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE] [--kernel "
-               "scalar|avx2] [--queries N] [--threads N] [--build-threads N]\n",
+               "scalar|avx2] [--queries N] [--threads N] [--build-threads N] [--prefetch LINES]\n",
                why);
   std::exit(2);
 }
@@ -117,6 +119,7 @@ Options parse(int argc, char** argv) {
     else if (a == "--queries") o.queries = std::stoul(value());
     else if (a == "--threads") o.threads = std::stoul(value());
     else if (a == "--build-threads") o.build_threads = std::stoul(value());
+    else if (a == "--prefetch") o.prefetch = std::stol(value());
     else usage(("unknown argument " + a).c_str());
     // clang-format on
   }
@@ -124,6 +127,7 @@ Options parse(int argc, char** argv) {
   if (o.threads == 0) usage("--threads must be at least 1");
   if (o.threads > 1 && o.index != "hnsw") usage("--threads needs --index hnsw");
   if (o.build_threads > 0 && o.index != "hnsw") usage("--build-threads needs --index hnsw");
+  if (o.prefetch != -1 && (o.index != "hnsw" || o.prefetch < 0)) usage("--prefetch N needs --index hnsw and N >= 0");
   if (o.build_threads > 0 && !o.load_index.empty()) usage("--build-threads builds: not with --load-index");
   if (o.selection != "heuristic" && o.selection != "simple") usage("--selection must be heuristic or simple");
   if (!o.kernel.empty() && o.kernel != "scalar" && o.kernel != "avx2") usage("--kernel must be scalar or avx2");
@@ -336,6 +340,7 @@ int main(int argc, char** argv) try {
           return built;
         }();
         const double build_s = seconds_since(start);
+        if (opt.prefetch >= 0) index.set_prefetch_lines(static_cast<std::size_t>(opt.prefetch));
         if (loading) {
           if (index.size() != base.rows || index.dim() != base.dim) usage("the loaded index doesn't match the dataset");
           std::printf("\nloaded    %s (%.1f MiB) in %.3f s\n", opt.load_index.c_str(),
@@ -361,6 +366,7 @@ int main(int argc, char** argv) try {
                                               (opt.build_threads == 1 ? " thread" : " threads"))
                                                  .c_str());
         for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
+        std::printf(", prefetch %zu line%s", index.prefetch_lines(), index.prefetch_lines() == 1 ? "" : "s");
         // Every number below comes from a graph that passed the invariant checker (ADR 0012); a broken graph stops
         // here.
         const auto report = index.check();

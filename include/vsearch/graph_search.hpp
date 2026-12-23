@@ -18,15 +18,23 @@ namespace vsearch {
 
 using NodeId = std::uint32_t;
 
+// Does nothing: the default for search_layer's prefetch.
+struct NoPrefetch {
+  void operator()(NodeId /*node*/) const {}
+};
+
 // Returns up to ef nodes, closest first (ties by id), found by best-first search from the entry points.
 //   neighbours(NodeId)  -> a range of NodeId: the node's links on this layer
 //   distance(NodeId)    -> float: the node's distance to the query (smaller = closer)
+//   prefetch(NodeId)    -> optional: a hint that distance(node) is coming (start loading its data). Called for each
+//                          new neighbour of an expanded node before any of their distances (ADR 0028). Never
+//                          changes the result: the same nodes are visited and offered in the same order.
 // Each node's distance is computed at most once. With ef >= the number of nodes reachable from the entry
 // points, every reachable node is examined, so the result is exact. Throws std::invalid_argument if ef is 0.
 // `visited` is scratch space, reused across calls to avoid allocating (start() is called here).
-template <typename NeighboursFn, typename DistanceFn>
+template <typename NeighboursFn, typename DistanceFn, typename PrefetchFn = NoPrefetch>
 std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std::size_t ef, NeighboursFn&& neighbours,
-                                       DistanceFn&& distance, VisitedTable& visited) {
+                                       DistanceFn&& distance, VisitedTable& visited, PrefetchFn&& prefetch = {}) {
   if (ef == 0) throw std::invalid_argument("ef must be at least 1");
 
   auto worse = [](const SearchResult& a, const SearchResult& b) { return closer(b, a); };
@@ -49,15 +57,24 @@ std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std
     if (visited.first_visit(ep)) offer(ep);
   }
 
+  // An expanded node's new neighbours, collected before any of their distances: so all their data can be requested
+  // at once (prefetch) and the loads overlap, instead of each distance waiting for its own vector (ADR 0028).
+  std::vector<NodeId> fresh;
+
   while (!candidates.empty()) {
     const SearchResult c = candidates.top();
     // c is the closest unexpanded node. If even c is worse than the worst result, no candidate can improve
     // the results (assuming good nodes are reached through good nodes): stop.
     if (closer(results.top(), c)) break;
     candidates.pop();
-    for (const NodeId e : neighbours(static_cast<NodeId>(c.id))) {
-      if (visited.first_visit(e)) offer(e);
+    fresh.clear();
+    for (const NodeId e : neighbours(static_cast<NodeId>(c.id))) {  // pass 1: no vectors touched
+      if (visited.first_visit(e)) {
+        fresh.push_back(e);
+        prefetch(e);
+      }
     }
+    for (const NodeId e : fresh) offer(e);  // pass 2: the distances, in the same order as before
   }
 
   std::vector<SearchResult> out(results.size());

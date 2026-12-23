@@ -14,6 +14,7 @@
 #include "check_vector.hpp"
 #include "vsearch/distance.hpp"
 #include "vsearch/neighbour_selection.hpp"
+#include "vsearch/prefetch.hpp"
 
 namespace vsearch {
 
@@ -268,7 +269,13 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> input, std::s
   VisitedTable& visited = *lease;
   // Zoom in through the upper layers greedily, then one wide beam on layer 0.
   const NodeId start[] = {greedy_descent(graph_.entry_point(), graph_.max_level(), 0, distance, visited)};
-  auto results = search_layer(start, std::max(ef, k), layer_links(0), distance, visited);
+  const std::size_t lines = std::min(prefetch_lines_, (dim_ * sizeof(float) + 63) / 64);  // never past the vector
+  auto prefetch = [&](NodeId n) {
+    const char* p = reinterpret_cast<const char*>(data_.data() + static_cast<std::size_t>(n) * dim_);
+    for (std::size_t line = 0; line < lines; ++line) prefetch_read(p + line * 64);
+  };
+  auto results = lines == 0 ? search_layer(start, std::max(ef, k), layer_links(0), distance, visited)
+                            : search_layer(start, std::max(ef, k), layer_links(0), distance, visited, prefetch);
 
   if (results.size() > k) results.resize(k);
   for (SearchResult& r : results) r.id = ids_[r.id];  // node number -> user id

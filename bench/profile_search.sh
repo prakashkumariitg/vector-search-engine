@@ -16,6 +16,8 @@ OUT="${1:-docs/results/profile-sift1m-$(date +%Y%m%d)}"
 CPU="${VSEARCH_PROFILE_CPU:-2}"
 INDEX=data/sift/profile-m16-efc200.vsidx
 ARGS=(--index hnsw --m 16 --efc 200 --ef 80)
+# VSEARCH_PROFILE_PREFETCH=N profiles with search prefetching N lines per vector (ADR 0028); unset: the default.
+[[ -n "${VSEARCH_PROFILE_PREFETCH:-}" ]] && ARGS+=(--prefetch "$VSEARCH_PROFILE_PREFETCH")
 mkdir -p "$OUT/counters"
 command -v perf > /dev/null || { echo "perf not found: sudo apt-get install linux-tools-generic" >&2; exit 1; }
 [[ -f data/sift/sift_base.fvecs ]] || { echo "SIFT-1M missing: bash scripts/download_sift1m.sh" >&2; exit 1; }
@@ -76,7 +78,7 @@ rm "$DATA"  # large and machine-specific; the folded stacks keep what the summar
   echo "cpu $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //')"
   echo "os $(. /etc/os-release && echo "$PRETTY_NAME"); kernel $(uname -r)"
   echo "$(perf --version); $(g++ --version | head -1)"
-  echo "pinned to CPU $CPU; efSearch 80; M 16; efConstruction 200"
+  echo "pinned to CPU $CPU; efSearch 80; M 16; efConstruction 200; prefetch ${VSEARCH_PROFILE_PREFETCH:-default}"
 } > "$OUT/environment.txt"
 cat "$OUT/counters.txt" "$OUT/where-time-goes.txt"
 echo "results in $OUT"

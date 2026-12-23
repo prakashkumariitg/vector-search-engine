@@ -71,8 +71,9 @@ waiting for the vector to arrive from RAM**; the arithmetic is a few percent.
 - **The hardware prefetcher is busy (10,795 lines) but cannot help where it matters:** it follows sequential
   addresses inside a vector, but cannot know which vector the graph visits next. That is software prefetching's job:
   the neighbour list is known before the distances are computed.
-- **The visited table costs more than predicted:** 1 byte per node is 1 MB, random access, and the vectors streaming
-  through the 16 MB L3 evict it.
+- **The visited table costs more than predicted:** one 32-bit epoch mark per node is 4 MB for SIFT-1M (a quarter of
+  the 16 MB L3), read at random, and the vectors streaming through L3 evict it. (Corrected in B7 session 2: the first
+  version of this ADR said 1 byte per node, 1 MB; `VisitedTable` stores `uint32_t` marks.)
 - **Clock:** cycles ÷ time gives ~2.4–2.5 GHz in these runs (this laptop's single-core clock in its current power
   mode, not the 4.5 GHz boost), so a ~90 ns trip to RAM is ~220 cycles.
 
