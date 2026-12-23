@@ -21,10 +21,13 @@
   `ScalarQuantizer` (8 C++ tests, 5 planted bugs caught: one only by UBSan), Python binding (3 tests),
   `bench/quantization_study.py`: brute-force recall@10 codes only 0.989 (SIFT-1M) / 0.970 (synthetic), re-rank 20 →
   0.9994 / 1.0000.
-- **Next: B8 session 2:** HNSW search on codes (`HnswIndex` stores codes; the graph walk uses
-  `ScalarQuantizer::l2_squared`; re-rank the best R with float32), an AVX2 code distance, `--quantize` / `--rerank` in
-  the bench, the recall / QPS / memory table on SIFT-1M. Then tombstone deletes (session 3) and the gate.
-- **Exact next command:** none yet (session 2 starts with the HnswIndex change).
+- **B8 session 2 (23 Dec): HNSW search on codes.** ADR 0031: `quantize()`, `set_rerank(R)`, the AVX2 code kernel
+  (bit-identical to scalar and to decode-then-l2), bench `--quantize --rerank R`, `scripts/quantization_ab.py`.
+  SIFT-1M ef 80: recall 0.9740 / 0.9658 / 0.9740 (float / codes / re-rank 20); QPS 1.00–1.03× codes only, 0.97–0.98×
+  re-rank 20: no speed-up (prefetching took the memory win). 8 tests, 6 plants caught; 171 C++ tests.
+- **Next: B8 session 3:** a codes-only mode that drops the float32 vectors (memory 673 → ~290 MiB), the 16-thread
+  run with codes, then tombstone deletes (session 4) and the gate.
+- **Exact next command:** none yet (session 3 starts with the codes-only mode).
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.

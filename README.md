@@ -11,7 +11,7 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
 > build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib on one thread, 2–4% ahead on 16).
-> 163 C++ and 103 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
+> 171 C++ and 103 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
 > forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
 > [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md).
 
@@ -386,8 +386,19 @@ Each value stored in one byte instead of four: per dimension, 255 equal steps ov
 | synthetic floats (100k, clustered Gaussian) | 0.9699 | 1.0000 |
 
 128 bytes per vector instead of 512. Even SIFT, whose values are whole numbers, loses 1.1% with codes alone: the gap
-between the 10th and 11th neighbours is often smaller than the rounding. Re-ranking 2k candidates recovers it. Next:
-searching the graph on codes.
+between the 10th and 11th neighbours is often smaller than the rounding. Re-ranking 2k candidates recovers it.
+
+**In the graph** (`index.quantize()`, `set_rerank(R)`; `vsearch_bench --quantize --rerank R`;
+[ADR 0031](docs/decisions/0031-quantized-graph-search.md)): SIFT-1M, one thread, ef 80:
+
+| | float32 | codes only | codes, re-rank 20 |
+|---|---:|---:|---:|
+| recall@10 | 0.9740 | 0.9658 | **0.9740** |
+| QPS ÷ float32 (ef 40 / 80 / 200) | 1 | 1.02 / 1.03 / 1.00× | 0.98 / 0.97 / 0.97× |
+
+Re-ranking 20 gives float32 recall exactly. But **no speed-up**: prefetching had already hidden most of the memory
+wait, and the code kernel does more work per value. On this machine int8 is a memory feature, worth it only when the
+float32 vectors leave RAM (next: a codes-only mode, and 16 threads).
 
 ## Design decisions
 
@@ -397,7 +408,8 @@ table (0010), the selection heuristic (0011), the invariant checker (0012), metr
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
 Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
 comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028),
-why vsearch is behind hnswlib and FAISS (0029), round 2: int8 scalar quantization (0030).
+why vsearch is behind hnswlib and FAISS (0029), round 2: int8 scalar quantization (0030),
+searching the graph on codes (0031).
 
 ## Structure
 
