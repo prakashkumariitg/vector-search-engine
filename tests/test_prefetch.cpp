@@ -1,6 +1,7 @@
 // Software prefetching in search (B7, ADR 0028). Prefetching is a hint, so the tests check that it never changes
 // an answer, that search_layer asks for each new neighbour exactly once and before any of that batch's distances,
-// and that the knob behaves (default, clamping, not saved).
+// and that the knob behaves (default, clamping, not saved). With no prefetch function, search_layer runs the
+// original one-pass loop; the tests that pass one exercise the two-pass loop.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -180,10 +181,19 @@ TEST(Prefetch, ListsLongerThanOneBatchGiveTheSameAnswerAsWithoutPrefetching) {
     std::vector<NodeId> order_plain;
     std::vector<NodeId> order_prefetch;
     const auto plain = vsearch::search_layer(
-        entry, ef, neighbours, [&](NodeId x) { order_plain.push_back(x); return distance(x); }, v1);
+        entry, ef, neighbours,
+        [&](NodeId x) {
+          order_plain.push_back(x);
+          return distance(x);
+        },
+        v1);
     const auto with = vsearch::search_layer(
-        entry, ef, neighbours, [&](NodeId x) { order_prefetch.push_back(x); return distance(x); }, v2,
-        [&](NodeId) { ++prefetches; });
+        entry, ef, neighbours,
+        [&](NodeId x) {
+          order_prefetch.push_back(x);
+          return distance(x);
+        },
+        v2, [&](NodeId) { ++prefetches; });
     expect_same(plain, with);
     EXPECT_EQ(order_plain, order_prefetch) << "ef " << ef;
     EXPECT_EQ(order_plain.size(), static_cast<std::size_t>(n)) << "every leaf examined once";
@@ -191,14 +201,14 @@ TEST(Prefetch, ListsLongerThanOneBatchGiveTheSameAnswerAsWithoutPrefetching) {
   }
 }
 
-TEST(Prefetch, TheKnobDefaultsOffIsSetAndIsNotSaved) {
+TEST(Prefetch, TheKnobDefaultsToEightLinesIsSetAndIsNotSaved) {
   HnswIndex index = build(300, 16, Metric::kL2, 3);
-  EXPECT_EQ(index.prefetch_lines(), 0u);
+  EXPECT_EQ(index.prefetch_lines(), 8u);
   index.set_prefetch_lines(2);
   EXPECT_EQ(index.prefetch_lines(), 2u);
   std::stringstream file;
   index.save(file);
-  EXPECT_EQ(HnswIndex::load(file).prefetch_lines(), 0u) << "a search setting, not part of the index";
+  EXPECT_EQ(HnswIndex::load(file).prefetch_lines(), 8u) << "a search setting, not part of the index";
 }
 
 TEST(Prefetch, TheHintIsHarmlessOnAnyAddress) {

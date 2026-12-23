@@ -85,8 +85,9 @@ class HnswIndex {
                                                      std::size_t threads, SearchStats* stats = nullptr) const;
 
   // Software prefetching in search (ADR 0028): before computing the distances of an expanded node's new
-  // neighbours, request the first `lines` 64-byte cache lines of each one's vector (0: off). A hint only: results
-  // are identical for every value. Not saved with the index; not safe to change while searches run.
+  // neighbours, request the first `lines` 64-byte cache lines of each one's vector (0: off; never past the vector).
+  // Default 8: a whole 128-dimension vector, fastest on SIFT-1M (1.4x vs off). A hint only: results are identical for
+  // every value. Not saved with the index; not safe to change while searches run.
   void set_prefetch_lines(std::size_t lines) { prefetch_lines_ = lines; }
   std::size_t prefetch_lines() const { return prefetch_lines_; }
 
@@ -174,7 +175,7 @@ class HnswIndex {
   std::unordered_map<VectorId, NodeId> node_of_;
   VisitedTable visited_;                // scratch for insertion searches
   mutable VisitedPool search_visited_;  // scratch for searches, one table per concurrent search (ADR 0024)
-  std::size_t prefetch_lines_ = 0;      // see set_prefetch_lines
+  std::size_t prefetch_lines_ = 8;      // see set_prefetch_lines
 };
 
 }  // namespace vsearch
