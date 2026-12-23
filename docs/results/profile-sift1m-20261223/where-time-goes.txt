@@ -1,0 +1,16 @@
+samples inside HnswIndex::search: 93.0% of all; self time inside it:
+   64.6%  vsearch::detail::l2_squared_avx2
+   12.3%  vsearch::VisitedTable::first_visit
+    4.2%  auto* vsearch::LayeredGraph::slot_of<vsearch::LayeredGraph const>
+    3.4%  vsearch::closer
+    2.9%  std::vector<vsearch::SearchResult, std::allocator<vsearch::SearchResult> >::pop_back
+    2.7%  reduce
+    1.2%  void std::__adjust_heap<__gnu_cxx::__normal_iterator<vsearch::SearchResult*, std::vector<vsearch::SearchResult, std::allocator<vsearch::Sear
+    1.0%  _ZSt12construct_atIN7vsearch12SearchResultEJRKS1_EQaant20is_unbounded_array_vIT_ErqXgsnwcvPvLi0E_S4_pispcl7declvalIT0_EEEEEPS4_S7_DpOS6_
+    0.9%  __push_heap<__gnu_cxx::__normal_iterator<vsearch::SearchResult*, std::vector<vsearch::SearchResult> >, long int, vsearch::SearchResult, __gn
+    0.7%  operator
+    0.7%  void std::__push_heap<__gnu_cxx::__normal_iterator<vsearch::SearchResult*, std::vector<vsearch::SearchResult, std::allocator<vsearch::Search
+    0.6%  __gnu_cxx::__normal_iterator<vsearch::SearchResult*, std::vector<vsearch::SearchResult, std::allocator<vsearch::SearchResult> > >::operator+
+    0.6%  vsearch::(anonymous namespace)::active
+    0.5%  std::vector<vsearch::SearchResult, std::allocator<vsearch::SearchResult> > vsearch::search_layer<vsearch::HnswIndex::layer_links
+    0.5%  vsearch::l2_squared

@@ -1,0 +1,131 @@
+    0.03 :   492e0:  endbr64
+    0.13 :   492e4:  mov    %rdx,%r10
+    0.01 :   492e7:  mov    %rsi,%r8
+    0.00 :   492ea:  mov    %rdx,%r9
+    0.01 :   492ed:  and    $0xffffffffffffffe0,%r10
+    0.00 :   492f1:  je     494f1 <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x211>
+    0.00 :   492f7:  vxorps %xmm3,%xmm3,%xmm3
+    0.02 :   492fb:  mov    %rsi,%rax
+    0.01 :   492fe:  lea    (%rsi,%r10,4),%rcx
+    0.03 :   49302:  mov    %rdi,%rdx
+    0.12 :   49305:  vmovaps %ymm3,%ymm2
+    0.05 :   49309:  vmovaps %ymm3,%ymm4
+    0.00 :   4930d:  vmovaps %ymm3,%ymm1
+    0.00 :   49311:  nopl   0x0(%rax)
+    0.00 :   49315:  data16 cs nopw 0x0(%rax,%rax,1)
+    0.02 :   49320:  vmovups (%rdx),%ymm0
+    0.05 :   49324:  vsubps (%rax),%ymm0,%ymm0
+   70.19 :   49328:  sub    $0xffffffffffffff80,%rax
+    0.34 :   4932c:  sub    $0xffffffffffffff80,%rdx
+    0.01 :   49330:  vmulps %ymm0,%ymm0,%ymm0
+    2.02 :   49334:  vaddps %ymm0,%ymm1,%ymm1
+    0.23 :   49338:  vmovups -0x60(%rdx),%ymm0
+    0.09 :   4933d:  vsubps -0x60(%rax),%ymm0,%ymm0
+    2.89 :   49342:  vmulps %ymm0,%ymm0,%ymm0
+    2.40 :   49346:  vaddps %ymm0,%ymm4,%ymm4
+    0.11 :   4934a:  vmovups -0x40(%rdx),%ymm0
+    0.06 :   4934f:  vsubps -0x40(%rax),%ymm0,%ymm0
+    0.43 :   49354:  vmulps %ymm0,%ymm0,%ymm0
+    1.12 :   49358:  vaddps %ymm0,%ymm2,%ymm2
+    0.09 :   4935c:  vmovups -0x20(%rdx),%ymm0
+    0.05 :   49361:  vsubps -0x20(%rax),%ymm0,%ymm0
+   12.38 :   49366:  vmulps %ymm0,%ymm0,%ymm0
+    2.43 :   4936a:  vaddps %ymm0,%ymm3,%ymm3
+    0.11 :   4936e:  cmp    %rcx,%rax
+    0.03 :   49371:  jne    49320 <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x40>
+    0.00 :   49373:  vaddps %ymm4,%ymm1,%ymm1
+    0.13 :   49377:  vaddps %ymm3,%ymm2,%ymm2
+    0.38 :   4937b:  vaddps %ymm2,%ymm1,%ymm1
+    0.55 :   4937f:  vextractf128 $0x1,%ymm1,%xmm0
+    0.65 :   49385:  vaddps %xmm0,%xmm1,%xmm1
+    0.54 :   49389:  vmovhlps %xmm1,%xmm1,%xmm0
+    0.59 :   4938d:  vaddps %xmm0,%xmm1,%xmm1
+    0.58 :   49391:  vpermilps $0x1,%xmm1,%xmm0
+    0.61 :   49397:  vaddss %xmm0,%xmm1,%xmm1
+    0.54 :   4939b:  cmp    %r9,%r10
+    0.00 :   4939e:  jae    494e9 <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x209>
+    0.00 :   493a4:  mov    %r9,%rsi
+    0.00 :   493a7:  sub    %r10,%rsi
+    0.00 :   493aa:  lea    -0x1(%rsi),%rax
+    0.00 :   493ae:  cmp    $0x6,%rax
+    0.00 :   493b2:  jbe    494fa <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x21a>
+    0.00 :   493b8:  mov    %rsi,%rcx
+    0.00 :   493bb:  lea    0x0(,%r10,4),%rdx
+    0.00 :   493c3:  xor    %eax,%eax
+    0.00 :   493c5:  shr    $0x3,%rcx
+    0.00 :   493c9:  lea    (%rdi,%rdx,1),%r11
+    0.00 :   493cd:  add    %r8,%rdx
+    0.00 :   493d0:  shl    $0x5,%rcx
+    0.00 :   493d4:  nop
+    0.00 :   493d5:  data16 cs nopw 0x0(%rax,%rax,1)
+    0.00 :   493e0:  vmovups (%r11,%rax,1),%ymm0
+    0.00 :   493e6:  vsubps (%rdx,%rax,1),%ymm0,%ymm0
+    0.00 :   493eb:  add    $0x20,%rax
+    0.00 :   493ef:  vmulps %ymm0,%ymm0,%ymm0
+    0.00 :   493f3:  vaddss %xmm0,%xmm1,%xmm1
+    0.00 :   493f7:  vshufps $0x55,%xmm0,%xmm0,%xmm3
+    0.00 :   493fc:  vshufps $0xff,%xmm0,%xmm0,%xmm2
+    0.00 :   49401:  vaddss %xmm1,%xmm3,%xmm3
+    0.00 :   49405:  vunpckhps %xmm0,%xmm0,%xmm1
+    0.00 :   49409:  vextractf128 $0x1,%ymm0,%xmm0
+    0.00 :   4940f:  vaddss %xmm3,%xmm1,%xmm1
+    0.00 :   49413:  vaddss %xmm1,%xmm2,%xmm2
+    0.00 :   49417:  vaddss %xmm2,%xmm0,%xmm1
+    0.00 :   4941b:  vshufps $0x55,%xmm0,%xmm0,%xmm2
+    0.00 :   49420:  vaddss %xmm1,%xmm2,%xmm2
+    0.00 :   49424:  vunpckhps %xmm0,%xmm0,%xmm1
+    0.00 :   49428:  vshufps $0xff,%xmm0,%xmm0,%xmm0
+    0.00 :   4942d:  vaddss %xmm2,%xmm1,%xmm1
+    0.00 :   49431:  vaddss %xmm0,%xmm1,%xmm1
+    0.00 :   49435:  cmp    %rcx,%rax
+    0.00 :   49438:  jne    493e0 <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x100>
+    0.00 :   4943a:  test   $0x7,%sil
+    0.00 :   4943e:  je     494e9 <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x209>
+    0.00 :   49444:  mov    %rsi,%rdx
+    0.00 :   49447:  and    $0xfffffffffffffff8,%rdx
+    0.00 :   4944b:  lea    (%r10,%rdx,1),%rax
+    0.00 :   4944f:  sub    %rdx,%rsi
+    0.00 :   49452:  lea    -0x1(%rsi),%rcx
+    0.00 :   49456:  cmp    $0x2,%rcx
+    0.00 :   4945a:  jbe    4949a <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x1ba>
+    0.00 :   4945c:  add    %rdx,%r10
+    0.00 :   4945f:  vmovups (%rdi,%r10,4),%xmm0
+    0.00 :   49465:  vsubps (%r8,%r10,4),%xmm0,%xmm0
+    0.00 :   4946b:  vmulps %xmm0,%xmm0,%xmm0
+    0.00 :   4946f:  vaddss %xmm1,%xmm0,%xmm1
+    0.00 :   49473:  vshufps $0x55,%xmm0,%xmm0,%xmm2
+    0.00 :   49478:  vaddss %xmm1,%xmm2,%xmm2
+    0.00 :   4947c:  vunpckhps %xmm0,%xmm0,%xmm1
+    0.00 :   49480:  vshufps $0xff,%xmm0,%xmm0,%xmm0
+    0.00 :   49485:  vaddss %xmm2,%xmm1,%xmm1
+    0.00 :   49489:  vaddss %xmm0,%xmm1,%xmm1
+    0.00 :   4948d:  test   $0x3,%sil
+    0.00 :   49491:  je     494e9 <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x209>
+    0.00 :   49493:  and    $0xfffffffffffffffc,%rsi
+    0.00 :   49497:  add    %rsi,%rax
+    0.00 :   4949a:  vmovss (%rdi,%rax,4),%xmm0
+    0.00 :   4949f:  vsubss (%r8,%rax,4),%xmm0,%xmm0
+    0.00 :   494a5:  lea    0x1(%rax),%rdx
+    0.00 :   494a9:  vmulss %xmm0,%xmm0,%xmm0
+    0.00 :   494ad:  vaddss %xmm0,%xmm1,%xmm1
+    0.00 :   494b1:  cmp    %r9,%rdx
+    0.00 :   494b4:  jae    494e9 <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x209>
+    0.00 :   494b6:  vmovss 0x4(%rdi,%rax,4),%xmm0
+    0.00 :   494bc:  vsubss 0x4(%r8,%rax,4),%xmm0,%xmm0
+    0.00 :   494c3:  lea    0x2(%rax),%rdx
+    0.00 :   494c7:  vmulss %xmm0,%xmm0,%xmm0
+    0.00 :   494cb:  vaddss %xmm0,%xmm1,%xmm1
+    0.00 :   494cf:  cmp    %r9,%rdx
+    0.00 :   494d2:  jae    494e9 <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x209>
+    0.00 :   494d4:  vmovss 0x8(%rdi,%rax,4),%xmm0
+    0.00 :   494da:  vsubss 0x8(%r8,%rax,4),%xmm0,%xmm0
+    0.00 :   494e1:  vmulss %xmm0,%xmm0,%xmm0
+    0.00 :   494e5:  vaddss %xmm0,%xmm1,%xmm1
+    0.00 :   494e9:  vmovaps %xmm1,%xmm0
+    0.00 :   494ed:  vzeroupper
+    0.00 :   494f0:  ret
+    0.00 :   494f1:  vxorps %xmm1,%xmm1,%xmm1
+    0.00 :   494f5:  jmp    4937f <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x9f>
+    0.00 :   494fa:  mov    %r10,%rax
+    0.00 :   494fd:  xor    %edx,%edx
+    0.00 :   494ff:  jmp    4944f <vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)+0x16f>

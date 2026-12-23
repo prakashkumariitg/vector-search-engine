@@ -1,0 +1,8 @@
+# started on Wed Dec 23 08:58:27 2026
+
+47056637529,,cycles:u,22409577126,100.00,,
+29239305532,,instructions:u,22409577126,100.00,,
+12070593215,,L1-dcache-loads:u,22409577126,100.00,,
+1277154988,,L1-dcache-load-misses:u,22409577126,100.00,,
+890838821,,l2_cache_req_stat.ls_rd_blk_c:u,22409577126,100.00,,
+401960101,,ls_dmnd_fills_from_sys.mem_io_local:u,22409577126,100.00,,

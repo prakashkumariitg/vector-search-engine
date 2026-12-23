@@ -233,6 +233,19 @@ in WSL2 whether pinned or not, and absolute QPS moved up to ~15% between session
 with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nonative.sh`, then
 `python bench/compare.py` and `python bench/plot.py bench/results/<run>`.
 
+## Profiling: where search time goes
+
+`bash bench/profile_search.sh` (Linux / WSL2, perf; no root) measures counters per query and samples with call
+stacks on SIFT-1M at efSearch 80, one thread ([ADR 0027](docs/decisions/0027-profiling-search.md);
+results in [docs/results/profile-sift1m-20261223](docs/results/profile-sift1m-20261223), with a flamegraph).
+
+- **IPC 0.46** on SIFT-1M (1.05–1.30 on SIFT-small with the same code): search is waiting on memory, with
+  **9,709 cache lines from RAM per query**.
+- **The distance function takes 67% of search time, but ~3/4 of that is one instruction after the first load of each
+  vector** (skid): waiting for the vector, not computing. The visited table is another 12%.
+- **No software prefetching yet** (0 lines), and the hardware prefetcher cannot guess which vector comes next: that
+  is the B7 optimisation.
+
 ## Known limits
 
 - **Nothing larger than SIFT-1M.**
@@ -342,7 +355,7 @@ how recall and speed are measured (0004), beam search (0005), HNSW insert and se
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
 Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
-comparison with hnswlib and FAISS (0026).
+comparison with hnswlib and FAISS (0026), profiling search with perf (0027).
 
 ## Structure
 

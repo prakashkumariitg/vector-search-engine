@@ -1,0 +1,32 @@
+sift1m-g1: per query
+  cycles                                          941,616
+  instructions                                    435,542
+  L1-dcache-loads                                 220,625
+  L1-dcache-load-misses                            26,925
+  l2_cache_req_stat.ls_rd_blk_c                    19,943
+  ls_dmnd_fills_from_sys.mem_io_local               9,709
+  IPC                                                0.46
+  L1 miss rate                                      12.2%
+sift1m-g2: per query
+  cycles                                          936,450
+  ls_dmnd_fills_from_sys.lcl_l2                     1,778
+  ls_dmnd_fills_from_sys.int_cache                  1,729
+  ls_hw_pf_dc_fills.mem_io_local                   10,795
+  ls_sw_pf_dc_fills.mem_io_local                        0
+  ex_ret_instr                                    435,542
+small-g1: per query
+  cycles                                          205,387
+  instructions                                    266,886
+  L1-dcache-loads                                 135,965
+  L1-dcache-load-misses                            14,603
+  l2_cache_req_stat.ls_rd_blk_c                     7,266
+  ls_dmnd_fills_from_sys.mem_io_local                 163
+  IPC                                                1.30
+  L1 miss rate                                      10.7%
+small-g2: per query
+  cycles                                          253,182
+  ls_dmnd_fills_from_sys.lcl_l2                     2,228
+  ls_dmnd_fills_from_sys.int_cache                  5,591
+  ls_hw_pf_dc_fills.mem_io_local                      644
+  ls_sw_pf_dc_fills.mem_io_local                       -0
+  ex_ret_instr                                    266,886

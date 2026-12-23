@@ -6,8 +6,14 @@
   At equal recall: hnswlib 1.3–1.45× / FAISS 1.45–1.5× faster on one thread, 1.15× / 1.4× on 16. ADR 0026.
 - **Gate B6 passed (20 Dec)** at `fb8a52c`: `docs/retrospective-b6.md`. The SIFT-small comparison re-run with
   AVX2: `docs/results/compare-siftsmall-avx2` (hnswlib 1.19–1.42×, was ~3×).
-- **Next: B7 (PLAN.md row B7).** First speed experiment from the evidence: prefetching in `search_layer`, then
-  node layout, measured with bench/compare.py.
+- **B7 session 1 (23 Dec): profile done.** `bench/profile_search.sh` -> `docs/results/profile-sift1m-20261223`,
+  ADR 0027: IPC 0.46, 9,709 lines from RAM per query, distance 67% of time (~3/4 of it waiting for the vector's
+  first line), visited table 12%, no software prefetch.
+- **Next: B7 session 2, software prefetching in `search_layer`** (vectors and visited bytes of a candidate's
+  neighbours before computing their distances). Predict first; measure with `bench/profile_search.sh` (counters) and
+  `bench/compare.py` (QPS at equal recall).
+- **Exact next command (WSL, repo root):** `bash bench/profile_search.sh docs/results/profile-sift1m-prefetch`
+  after the change (results on disk, never `/tmp`: it is in memory in WSL); close Task Manager first.
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.
