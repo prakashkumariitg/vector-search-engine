@@ -53,6 +53,11 @@ QPS ranges within 6% (SIFT-1M); load 6–13%.
 - Re-ranking costs under 5% → **R 20: 2–3%, yes; the whole beam: 7–11%, no**: up to 200 float vectors per query
   read without prefetching.
 
+**Caught by CI, not locally:** GitHub's GCC targets FMA by default and fused `lo + c * step` in `decode()` into one
+rounding, so the bit-identical test failed there (dim 1: 0.49884364 against 0.498843551). The kernel files were
+already compiled with `-ffp-contract=off` (ADR 0023); `scalar_quantizer.cpp` wasn't. Reproduced locally with
+`-march=x86-64-v3` (fails before, passes after) and fixed in `027b587`.
+
 ## Consequences
 
 - **Recommended setting: re-rank 2k** (20 for k = 10): float32 recall for 2–3% of QPS. Default stays 0 (explicit).
