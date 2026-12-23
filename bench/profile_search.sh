@@ -55,19 +55,21 @@ mv "$OUT"/counters/small-* "$OUT/counters-small/"
 } > "$OUT/counters.txt"
 
 # Samples: 10 passes from the saved index, call stacks through frame pointers (--user-callchains: no root needed).
-taskset -c "$CPU" perf record -q -F 4999 --call-graph fp --user-callchains -e cycles:u -o "$OUT/perf.data" -- \
+# perf.data goes in build-prof: perf record cannot write to a Windows drive (/mnt/c) from WSL.
+DATA=build-prof/perf.data
+taskset -c "$CPU" perf record -q -F 4999 --call-graph fp --user-callchains -e cycles:u -o "$DATA" -- \
   ./build-prof/vsearch_bench --data data/sift/sift "${ARGS[@]}" --repeats 10 --load-index "$INDEX" > "$OUT/record.txt"
 FG="${FLAMEGRAPH_DIR:-build-prof/FlameGraph}"
 [[ -d $FG ]] || git clone -q --depth 1 https://github.com/brendangregg/FlameGraph.git "$FG"
-perf script -i "$OUT/perf.data" 2> /dev/null | "$FG/stackcollapse-perf.pl" > "$OUT/stacks.folded"
+perf script -i "$DATA" 2> /dev/null | "$FG/stackcollapse-perf.pl" > "$OUT/stacks.folded"
 python3 bench/profile_summary.py stacks "$OUT/stacks.folded" HnswIndex::search > "$OUT/where-time-goes.txt"
 grep "HnswIndex::search" "$OUT/stacks.folded" | sed 's/^.*\(vsearch::HnswIndex::search\)/\1/' |
   "$FG/flamegraph.pl" --title "vsearch HNSW search, SIFT-1M, efSearch 80, one thread (perf, cycles)" \
     --width 1400 --colors java > "$OUT/flamegraph.svg"
-perf annotate -i "$OUT/perf.data" --stdio --no-source \
+perf annotate -i "$DATA" --stdio --no-source \
   "vsearch::detail::l2_squared_avx2(float const*, float const*, unsigned long)" 2> /dev/null |
   grep -E "^ +[0-9]+\.[0-9]+ :" > "$OUT/distance-annotated.txt"
-rm "$OUT/perf.data"  # large and machine-specific; the folded stacks keep what the summaries need
+rm "$DATA"  # large and machine-specific; the folded stacks keep what the summaries need
 
 {
   echo "commit $(git rev-parse --short HEAD)"
