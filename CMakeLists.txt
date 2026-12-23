@@ -57,12 +57,14 @@ add_library(vsearch
 target_include_directories(vsearch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(vsearch PRIVATE vsearch_warnings)
 
-# Distance kernels (ADR 0023). Both kernel files: no FMA contraction, so the AVX2 and scalar kernels stay
-# bit-identical (GCC and Clang may otherwise fuse a * b + c, e.g. GitHub's GCC, which targets FMA by default).
+# Distance kernels (ADR 0023). Both kernel files and the quantizer (whose decode, lo + c * step, must round as the
+# code kernel does; ADR 0031): no FMA contraction, so the AVX2 and scalar kernels stay bit-identical (GCC and Clang
+# may otherwise fuse a * b + c, e.g. GitHub's GCC, which targets FMA by default).
 # Only distance_avx2.cpp gets AVX2 instructions; the rest of the library stays baseline x86-64 and the kernel is
 # picked at run time, so one binary runs on any x86-64 CPU.
 if(NOT MSVC)
-  set_source_files_properties(src/distance.cpp src/distance_avx2.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+  set_source_files_properties(src/distance.cpp src/distance_avx2.cpp src/scalar_quantizer.cpp
+                              PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|x86_64|amd64|x64)$")
   target_sources(vsearch PRIVATE src/distance_avx2.cpp)
