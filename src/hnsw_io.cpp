@@ -120,6 +120,7 @@ std::vector<unsigned char> read_all(std::istream& in) {
 }  // namespace
 
 void HnswIndex::save(std::ostream& out) const {
+  require_floats("save");
   const std::size_t n = size();
   // The exact file size, reserved up front: growing by doubling would briefly hold the old and the new buffer
   // (on SIFT-1M a 588 MiB file raised the process peak by ~430 MiB). Checked against the bytes written below.
@@ -165,6 +166,7 @@ void HnswIndex::save(std::ostream& out) const {
 }
 
 void HnswIndex::save(const std::filesystem::path& path) const {
+  require_floats("save");  // before creating the temporary file, so a refused save leaves nothing behind
   // Write a temporary file next to the target, then rename it over the target. Rename within one directory is
   // atomic, so the target is always either the old complete file or the new complete file.
   std::filesystem::path tmp = path;

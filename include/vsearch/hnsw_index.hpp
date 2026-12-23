@@ -105,8 +105,16 @@ class HnswIndex {
   bool quantized() const { return quantizer_.has_value(); }
   const ScalarQuantizer& quantizer() const { return quantizer_.value(); }  // throws std::bad_optional_access
   std::size_t quantization_clamped() const { return clamped_; }
-  void set_rerank(std::size_t candidates) { rerank_ = candidates; }  // used only when quantized; default 0
+  // Used only when quantized; default 0. Throws std::logic_error for a nonzero value once the floats are dropped.
+  void set_rerank(std::size_t candidates);
   std::size_t rerank() const { return rerank_; }
+
+  // Codes only (ADR 0032): frees the float32 vectors, so the index keeps 1 byte per value instead of 4 (+1).
+  // The index becomes search-only: re-ranking needs the floats, adding needs them to choose links, and the file
+  // format stores them, so set_rerank (nonzero), add, add_with_level, add_many and save then throw std::logic_error.
+  // Requires quantize() first (std::logic_error otherwise). Sets rerank to 0. Cannot be undone.
+  void drop_float_vectors();
+  bool has_float_vectors() const { return !floats_dropped_; }
 
   std::size_t dim() const { return dim_; }
   Metric metric() const { return metric_; }
@@ -203,6 +211,8 @@ class HnswIndex {
   std::vector<std::uint8_t> codes_;           // row-major, one code per node, if quantized
   std::size_t clamped_ = 0;                   // values clamped while encoding
   std::size_t rerank_ = 0;                    // see set_rerank
+  bool floats_dropped_ = false;               // see drop_float_vectors
+  void require_floats(const char* what) const;
 };
 
 }  // namespace vsearch

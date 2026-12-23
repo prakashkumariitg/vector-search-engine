@@ -41,7 +41,26 @@ HnswIndex::HnswIndex(std::size_t dim, Metric metric, HnswParams params)
       levels_(params_.m, params_.seed),
       graph_(params_.max_degree, params_.max_degree0) {}
 
+void HnswIndex::require_floats(const char* what) const {
+  if (floats_dropped_) {
+    throw std::logic_error(std::string(what) + " needs the float32 vectors, which drop_float_vectors() freed");
+  }
+}
+
+void HnswIndex::set_rerank(std::size_t candidates) {
+  if (candidates > 0) require_floats("re-ranking");
+  rerank_ = candidates;
+}
+
+void HnswIndex::drop_float_vectors() {
+  if (!quantizer_) throw std::logic_error("drop_float_vectors() needs quantize() first");
+  std::vector<float>().swap(data_);  // frees the memory (clear() would keep the capacity)
+  rerank_ = 0;
+  floats_dropped_ = true;
+}
+
 void HnswIndex::add(VectorId id, std::span<const float> input) {
+  require_floats("add");
   std::vector<float> buffer;
   const std::span<const float> vector = detail::prepare(input, dim_, metric_, "vector", buffer);
   if (node_of_.contains(id)) throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
@@ -49,6 +68,7 @@ void HnswIndex::add(VectorId id, std::span<const float> input) {
 }
 
 void HnswIndex::add_with_level(VectorId id, std::span<const float> input, int level) {
+  require_floats("add");
   std::vector<float> buffer;
   const std::span<const float> vector = detail::prepare(input, dim_, metric_, "vector", buffer);
   if (node_of_.contains(id)) throw std::invalid_argument("id " + std::to_string(id) + " is already in the index");
@@ -106,6 +126,7 @@ struct HnswIndex::BuildLocks {
 };
 
 void HnswIndex::add_many(std::span<const VectorId> ids, std::span<const float> vectors, std::size_t threads) {
+  require_floats("add");
   if (vectors.size() != ids.size() * dim_) throw std::invalid_argument("vectors must hold ids.size() * dim() floats");
   const std::size_t n = ids.size();
   if (size() + n >= LayeredGraph::kNoNode) throw std::length_error("too many vectors");
@@ -241,8 +262,9 @@ GraphReport HnswIndex::check() const {
       r.add("node " + std::to_string(node) + ": id " + std::to_string(ids_[node]) + " doesn't map back to it");
     }
   }
-  if (data_.size() != n * dim_) {
-    r.add(std::to_string(data_.size()) + " floats stored, expected " + std::to_string(n * dim_));
+  const std::size_t floats = floats_dropped_ ? 0 : n * dim_;
+  if (data_.size() != floats) {
+    r.add(std::to_string(data_.size()) + " floats stored, expected " + std::to_string(floats));
   }
   if (quantizer_ && codes_.size() != n * dim_) {
     r.add(std::to_string(codes_.size()) + " code bytes stored, expected " + std::to_string(n * dim_));
@@ -251,6 +273,7 @@ GraphReport HnswIndex::check() const {
 }
 
 void HnswIndex::quantize() {
+  require_floats("quantize");
   if (metric_ == Metric::kInnerProduct) throw std::invalid_argument("quantized search supports l2 and cosine only");
   if (size() == 0) throw std::logic_error("quantize() needs vectors to train on");
   ScalarQuantizer q = ScalarQuantizer::train(data_, dim_);
@@ -273,7 +296,7 @@ void HnswIndex::encode_last() {
 }
 
 void HnswIndex::reserve(std::size_t n) {
-  data_.reserve(n * dim_);
+  if (!floats_dropped_) data_.reserve(n * dim_);
   if (quantizer_) codes_.reserve(n * dim_);
   ids_.reserve(n);
   node_of_.reserve(n);

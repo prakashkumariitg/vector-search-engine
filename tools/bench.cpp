@@ -4,7 +4,7 @@
 //                 [--index brute|nsw|hnsw] [--m M1,M2,...] [--efc EFC1,EFC2,...] [--ef EF1,EF2,...]
 //                 [--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE]
 //                 [--kernel scalar|avx2] [--queries N] [--threads N] [--build-threads N] [--prefetch LINES]
-//                 [--quantize] [--rerank R]
+//                 [--quantize] [--rerank R] [--drop-floats]
 //
 // PREFIX names the files PREFIX_base.fvecs, PREFIX_query.fvecs, PREFIX_groundtruth.ivecs
 // (default data/siftsmall/siftsmall). Single thread. Times only the searches: one warm-up pass,
@@ -16,6 +16,7 @@
 // --prefetch LINES: HNSW search prefetches that many cache lines of each new neighbour's vector (0: off; ADR 0028).
 // --quantize: after building or loading, HNSW search walks the graph on int8 codes (ADR 0030, 0031); --rerank R
 // re-measures the best R of the beam with float32 (default 0: code distances only). Quantizing is timed.
+// --drop-floats (with --quantize, no re-ranking): frees the float32 vectors, codes only (ADR 0032).
 
 #include <algorithm>
 #include <chrono>
@@ -75,6 +76,7 @@ struct Options {
   long prefetch = -1;             // HNSW only: -1 keeps the index's default; else set_prefetch_lines (ADR 0028)
   bool quantize = false;          // HNSW only: search on int8 codes (ADR 0031)
   long rerank = -1;               // HNSW only, with --quantize: candidates re-ranked with float32 (-1: the default, 0)
+  bool drop_floats = false;       // HNSW only, with --quantize: free the float32 vectors (ADR 0032)
 };
 
 std::vector<std::size_t> parse_list(const std::string& text) {
@@ -95,7 +97,7 @@ std::vector<std::size_t> parse_list(const std::string& text) {
                "[--save-truth FILE] [--index brute|nsw|hnsw] [--m A,B,...] [--efc A,B,...] [--ef A,B,...] "
                "[--selection heuristic|simple] [--keep-pruned] [--save-index FILE | --load-index FILE] [--kernel "
                "scalar|avx2] [--queries N] [--threads N] [--build-threads N] [--prefetch LINES] [--quantize] "
-               "[--rerank R]\n",
+               "[--rerank R] [--drop-floats]\n",
                why);
   std::exit(2);
 }
@@ -128,6 +130,7 @@ Options parse(int argc, char** argv) {
     else if (a == "--prefetch") o.prefetch = std::stol(value());
     else if (a == "--quantize") o.quantize = true;
     else if (a == "--rerank") o.rerank = std::stol(value());
+    else if (a == "--drop-floats") o.drop_floats = true;
     else usage(("unknown argument " + a).c_str());
     // clang-format on
   }
@@ -138,6 +141,8 @@ Options parse(int argc, char** argv) {
   if (o.prefetch != -1 && (o.index != "hnsw" || o.prefetch < 0)) usage("--prefetch N needs --index hnsw and N >= 0");
   if (o.quantize && o.index != "hnsw") usage("--quantize needs --index hnsw");
   if (o.rerank != -1 && (!o.quantize || o.rerank < 0)) usage("--rerank R needs --quantize and R >= 0");
+  if (o.drop_floats && (!o.quantize || o.rerank > 0)) usage("--drop-floats needs --quantize and no re-ranking");
+  if (o.drop_floats && !o.save_index.empty()) usage("--drop-floats can't be saved (the format stores the floats)");
   if (o.build_threads > 0 && !o.load_index.empty()) usage("--build-threads builds: not with --load-index");
   if (o.selection != "heuristic" && o.selection != "simple") usage("--selection must be heuristic or simple");
   if (!o.kernel.empty() && o.kernel != "scalar" && o.kernel != "avx2") usage("--kernel must be scalar or avx2");
@@ -369,6 +374,7 @@ int main(int argc, char** argv) try {
           index.quantize();
           quantize_s = seconds_since(quantize_start);
           if (opt.rerank >= 0) index.set_rerank(static_cast<std::size_t>(opt.rerank));
+          if (opt.drop_floats) index.drop_float_vectors();
         }
         const auto& g = index.graph();
         const auto mem = index.memory();
@@ -385,8 +391,9 @@ int main(int argc, char** argv) try {
         for (int l = 0; l <= g.max_level(); ++l) std::printf(" %zu", g.layer_size(l));
         std::printf(", prefetch %zu line%s", index.prefetch_lines(), index.prefetch_lines() == 1 ? "" : "s");
         if (index.quantized()) {
-          std::printf(", int8 codes (quantize %.3f s, %zu values clamped), rerank %zu", quantize_s,
-                      index.quantization_clamped(), index.rerank());
+          std::printf(", int8 codes (quantize %.3f s, %zu values clamped), rerank %zu%s", quantize_s,
+                      index.quantization_clamped(), index.rerank(),
+                      index.has_float_vectors() ? "" : ", float32 vectors dropped");
         }
         // Every number below comes from a graph that passed the invariant checker (ADR 0012); a broken graph stops
         // here.
@@ -408,8 +415,10 @@ int main(int argc, char** argv) try {
             static_cast<double>(mem.graph.links) / n, static_cast<double>(mem.graph.header_bytes) / n,
             static_cast<double>(mem.id_bytes) / n, mem.graph.allocations);
         if (index.quantized()) {
-          std::printf("codes     %.2f MiB = %.0f B/node (int8; the float32 vectors above stay, for re-ranking)\n",
-                      static_cast<double>(mem.code_bytes) / (1 << 20), static_cast<double>(mem.code_bytes) / n);
+          std::printf("codes     %.2f MiB = %.0f B/node (int8; %s)\n", static_cast<double>(mem.code_bytes) / (1 << 20),
+                      static_cast<double>(mem.code_bytes) / n,
+                      index.has_float_vectors() ? "the float32 vectors above stay, for re-ranking"
+                                                : "the float32 vectors are dropped");
         }
         std::printf("search    k=%zu, %d timed passes per row, median pass\n", opt.k, opt.repeats);
         std::printf("%8s %10s %10s %12s %14s\n", "efSearch", "recall@k", "QPS", "us/query", "dist/query");

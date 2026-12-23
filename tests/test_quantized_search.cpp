@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <random>
 #include <set>
@@ -263,4 +264,53 @@ TEST(QuantizedSearch, RejectsInnerProductAndAnEmptyIndex) {
   HnswIndex empty(4, Metric::kL2);
   EXPECT_THROW(empty.quantize(), std::logic_error);
   EXPECT_THROW((void)empty.quantizer(), std::bad_optional_access);
+}
+
+TEST(QuantizedSearch, DroppingTheFloatsKeepsCodeAnswersFreesMemoryAndMakesTheIndexSearchOnly) {
+  const std::size_t dim = 16;
+  const std::vector<float> rows = clustered(600, dim, 51);
+  HnswIndex index = build(rows, dim);
+  EXPECT_THROW(index.drop_float_vectors(), std::logic_error);  // quantize() first
+  index.quantize();
+  const std::vector<float> queries = clustered(30, dim, 52);
+  std::vector<std::vector<SearchResult>> before;
+  for (std::size_t j = 0; j < 30; ++j) before.push_back(index.search(row(queries, j, dim), 10, 40));  // rerank 0
+  const std::size_t vector_bytes = index.memory().vector_bytes;
+  index.set_rerank(20);
+
+  index.drop_float_vectors();
+  EXPECT_FALSE(index.has_float_vectors());
+  EXPECT_EQ(index.rerank(), 0u);  // nothing left to re-rank with
+  EXPECT_EQ(index.memory().vector_bytes, 0u);
+  EXPECT_GE(vector_bytes, 600 * dim * sizeof(float));
+  EXPECT_TRUE(index.check().ok()) << index.check().summary();
+  for (std::size_t j = 0; j < 30; ++j) {  // the same walk on the same codes: the same answers
+    const auto after = index.search(row(queries, j, dim), 10, 40);
+    ASSERT_EQ(after.size(), before[j].size());
+    for (std::size_t i = 0; i < after.size(); ++i) {
+      EXPECT_EQ(after[i].id, before[j][i].id);
+      EXPECT_EQ(after[i].distance, before[j][i].distance);
+    }
+  }
+  const auto many = index.search_many(queries, 10, 40, 3);
+  EXPECT_EQ(many[5][0].id, before[5][0].id);
+
+  EXPECT_THROW(index.set_rerank(5), std::logic_error);
+  index.set_rerank(0);  // zero is still fine
+  EXPECT_THROW(index.add(9999, row(rows, 0, dim)), std::logic_error);
+  EXPECT_THROW(index.add_with_level(9999, row(rows, 0, dim), 0), std::logic_error);
+  const std::vector<std::uint64_t> ids{9999};
+  EXPECT_THROW(index.add_many(ids, row(rows, 0, dim), 1), std::logic_error);
+  std::stringstream file;
+  EXPECT_THROW(index.save(file), std::logic_error);
+  EXPECT_THROW(index.quantize(), std::logic_error);  // retraining needs the floats
+  const std::filesystem::path path = std::filesystem::temp_directory_path() / "vsearch_dropped_floats.vsidx";
+  std::filesystem::path tmp = path;
+  tmp += ".tmp";
+  std::filesystem::remove(tmp);
+  EXPECT_THROW(index.save(path), std::logic_error);
+  EXPECT_FALSE(std::filesystem::exists(tmp));  // refused before any file was created
+  EXPECT_FALSE(std::filesystem::exists(path));
+  EXPECT_EQ(index.size(), 600u);
+  EXPECT_TRUE(index.check().ok());
 }
