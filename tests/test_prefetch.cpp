@@ -161,6 +161,36 @@ TEST(Prefetch, SearchLayerAsksForEachNewNeighbourOnceAndBeforeItsBatchDistances)
   EXPECT_GT(distances, 6u);
 }
 
+TEST(Prefetch, ListsLongerThanOneBatchGiveTheSameAnswerAsWithoutPrefetching) {
+  // A star: node 0 linked to 200 leaves on a line, more than the 64-node batch. With and without a prefetch
+  // function, the same nodes in the same order, and every leaf examined once.
+  constexpr NodeId n = 201;
+  std::vector<std::vector<NodeId>> links(n);
+  for (NodeId leaf = 1; leaf < n; ++leaf) {
+    links[0].push_back(leaf);
+    links[leaf].push_back(0);
+  }
+  auto distance = [](NodeId x) { return std::abs(static_cast<float>(x) - 150.5f); };
+  auto neighbours = [&](NodeId x) -> const std::vector<NodeId>& { return links[x]; };
+  const NodeId entry[] = {0};
+  for (const std::size_t ef : {std::size_t{1}, std::size_t{10}, std::size_t{300}}) {
+    vsearch::VisitedTable v1;
+    vsearch::VisitedTable v2;
+    std::size_t prefetches = 0;
+    std::vector<NodeId> order_plain;
+    std::vector<NodeId> order_prefetch;
+    const auto plain = vsearch::search_layer(
+        entry, ef, neighbours, [&](NodeId x) { order_plain.push_back(x); return distance(x); }, v1);
+    const auto with = vsearch::search_layer(
+        entry, ef, neighbours, [&](NodeId x) { order_prefetch.push_back(x); return distance(x); }, v2,
+        [&](NodeId) { ++prefetches; });
+    expect_same(plain, with);
+    EXPECT_EQ(order_plain, order_prefetch) << "ef " << ef;
+    EXPECT_EQ(order_plain.size(), static_cast<std::size_t>(n)) << "every leaf examined once";
+    EXPECT_EQ(prefetches, static_cast<std::size_t>(n - 1));
+  }
+}
+
 TEST(Prefetch, TheKnobDefaultsOffIsSetAndIsNotSaved) {
   HnswIndex index = build(300, 16, Metric::kL2, 3);
   EXPECT_EQ(index.prefetch_lines(), 0u);

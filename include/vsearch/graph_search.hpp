@@ -4,6 +4,7 @@
 // (Malkov & Yashunin, arXiv 1603.09320). Generic over how neighbours are stored and how distance is computed,
 // so flat NSW and every HNSW layer use the same code.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <queue>
@@ -59,7 +60,11 @@ std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std
 
   // An expanded node's new neighbours, collected before any of their distances: so all their data can be requested
   // at once (prefetch) and the loads overlap, instead of each distance waiting for its own vector (ADR 0028).
-  std::vector<NodeId> fresh;
+  // A fixed buffer, not a vector: no allocation per call (search_layer runs once per layer per query). A list longer
+  // than the buffer is handled in batches, in order (an HNSW layer-0 list holds at most 2M = 32 by default).
+  constexpr std::size_t kBatch = 64;
+  std::array<NodeId, kBatch> fresh;
+  std::size_t count = 0;
 
   while (!candidates.empty()) {
     const SearchResult c = candidates.top();
@@ -67,14 +72,18 @@ std::vector<SearchResult> search_layer(std::span<const NodeId> entry_points, std
     // the results (assuming good nodes are reached through good nodes): stop.
     if (closer(results.top(), c)) break;
     candidates.pop();
-    fresh.clear();
     for (const NodeId e : neighbours(static_cast<NodeId>(c.id))) {  // pass 1: no vectors touched
       if (visited.first_visit(e)) {
-        fresh.push_back(e);
+        fresh[count++] = e;
         prefetch(e);
+        if (count == kBatch) {  // full: measure this batch now (rare)
+          for (std::size_t i = 0; i < count; ++i) offer(fresh[i]);
+          count = 0;
+        }
       }
     }
-    for (const NodeId e : fresh) offer(e);  // pass 2: the distances, in the same order as before
+    for (std::size_t i = 0; i < count; ++i) offer(fresh[i]);  // pass 2: the distances, in the same order as before
+    count = 0;
   }
 
   std::vector<SearchResult> out(results.size());
