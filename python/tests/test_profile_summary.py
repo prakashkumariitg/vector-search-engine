@@ -1,0 +1,48 @@
+"""bench/profile_summary.py: counters by subtraction and self time from folded stacks (ADR 0027)."""
+
+import sys
+
+import pytest
+
+from conftest import REPO
+
+sys.path.insert(0, str(REPO / "bench"))
+import profile_summary as ps  # noqa: E402
+
+
+def test_perf_csv_skips_comments_and_uncounted_events(tmp_path):
+    f = tmp_path / "s.csv"
+    f.write_text("# started on Wed\n\n"
+                 "1000,,cycles:u,500,100.00,,\n"
+                 "440,,instructions:u,500,100.00,0.44,insn per cycle\n"
+                 "<not supported>,,ls_sw_pf_dc_fills.mem_io_local:u,0,100.00,,\n", encoding="utf-8")
+    assert ps.read_perf_csv(f) == {"cycles": 1000.0, "instructions": 440.0}
+
+
+def test_per_query_subtracts_the_shorter_run():
+    a = {"cycles": 1_100_000.0, "instructions": 500_000.0, "only_a": 1.0}
+    b = {"cycles": 100_000.0, "instructions": 60_000.0}
+    per = ps.per_query(a, b, 1000)
+    assert per == {"cycles": 1000.0, "instructions": 440.0}  # loading cancels; events in one run only are dropped
+    assert ps.derived(per)["IPC"] == pytest.approx(0.44)
+    with pytest.raises(ValueError):
+        ps.per_query(a, b, 0)
+
+
+def test_leaf_shares_only_inside_the_marker_and_charges_intrinsics_to_their_function():
+    folded = [
+        "main;vsearch::HnswIndex::search;search_layer;l2_squared_avx2 50",
+        "main;vsearch::HnswIndex::search;search_layer;l2_squared_avx2;_mm256_mul_ps 10",
+        "main;vsearch::HnswIndex::search;search_layer;first_visit 20",
+        "main;vsearch::HnswIndex::search;search_layer 20",
+        "main;vsearch::HnswIndex::load 100",  # outside search: not in the shares
+        "",
+    ]
+    inside, rows = ps.leaf_shares(folded, "HnswIndex::search")
+    assert inside == pytest.approx(100 / 200)
+    assert rows == [("l2_squared_avx2", pytest.approx(0.6)), ("first_visit", pytest.approx(0.2)),
+                    ("search_layer", pytest.approx(0.2))]
+
+
+def test_leaf_shares_with_no_matching_stack():
+    assert ps.leaf_shares(["main;load 5"], "HnswIndex::search") == (0.0, [])
