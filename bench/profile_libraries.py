@@ -5,8 +5,8 @@
 Each library's SIFT-1M index (M 16, efConstruction 200, built on 16 threads) is built once and saved under data/sift/
 (reused if there). Then, for each library and each event group, one process loads its index, runs an untimed warm-up
 pass, and runs `passes` passes over the 10,000 queries on one thread pinned to one CPU, with the counters on only
-around those passes: perf stat --delay=-1 --control, the worker writing "enable" / "disable" into a FIFO. Count / (passes
-x queries) is one query. One process per (library, group); the order rotates between groups.
+around those passes: perf stat --delay=-1 --control, the worker writing "enable" / "disable" into a FIFO.
+Count / (passes x queries) is one query. One process per (library, group); the order rotates between groups.
 """
 import argparse
 import datetime
