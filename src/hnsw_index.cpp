@@ -66,6 +66,7 @@ void HnswIndex::insert(VectorId id, std::span<const float> vector, int level) {
 
   const NodeId node = graph_.add_node(level);
   data_.insert(data_.end(), vector.begin(), vector.end());
+  encode_last();
   ids_.push_back(id);
   node_of_.emplace(id, node);
   if (entry == LayeredGraph::kNoNode) return;  // the first node: nothing to link to
@@ -132,6 +133,7 @@ void HnswIndex::add_many(std::span<const VectorId> ids, std::span<const float> v
     const std::span<const float> v = detail::prepare(row(i), dim_, metric_, "vector", buffer);
     const NodeId node = graph_.add_node(levels_.next());
     data_.insert(data_.end(), v.begin(), v.end());
+    encode_last();
     ids_.push_back(ids[i]);
     node_of_.emplace(ids[i], node);
   }
@@ -242,11 +244,37 @@ GraphReport HnswIndex::check() const {
   if (data_.size() != n * dim_) {
     r.add(std::to_string(data_.size()) + " floats stored, expected " + std::to_string(n * dim_));
   }
+  if (quantizer_ && codes_.size() != n * dim_) {
+    r.add(std::to_string(codes_.size()) + " code bytes stored, expected " + std::to_string(n * dim_));
+  }
   return r;
+}
+
+void HnswIndex::quantize() {
+  if (metric_ == Metric::kInnerProduct) throw std::invalid_argument("quantized search supports l2 and cosine only");
+  if (size() == 0) throw std::logic_error("quantize() needs vectors to train on");
+  ScalarQuantizer q = ScalarQuantizer::train(data_, dim_);
+  std::vector<std::uint8_t> codes(data_.size());
+  std::size_t clamped = 0;
+  for (std::size_t node = 0; node < size(); ++node) {
+    clamped += q.encode(vector_of(static_cast<NodeId>(node)), {codes.data() + node * dim_, dim_});
+  }
+  quantizer_.emplace(std::move(q));  // nothing above changed the index, so a throw leaves it as it was
+  codes_ = std::move(codes);
+  codes_.reserve(data_.capacity());
+  clamped_ = clamped;
+}
+
+void HnswIndex::encode_last() {
+  if (!quantizer_) return;
+  const std::size_t node = data_.size() / dim_ - 1;
+  codes_.resize(data_.size());
+  clamped_ += quantizer_->encode(vector_of(static_cast<NodeId>(node)), {codes_.data() + node * dim_, dim_});
 }
 
 void HnswIndex::reserve(std::size_t n) {
   data_.reserve(n * dim_);
+  if (quantizer_) codes_.reserve(n * dim_);
   ids_.reserve(n);
   node_of_.reserve(n);
   graph_.reserve(n);
@@ -258,15 +286,17 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> input, std::s
   const std::span<const float> query = detail::prepare(input, dim_, metric_, "query", buffer);
   if (k == 0 || size() == 0) return {};
 
+  // Scratch for the visited marks, borrowed for this search only, so concurrent searches never share one
+  // (ADR 0010, 0024).
+  const VisitedPool::Lease lease = search_visited_.borrow();
+  VisitedTable& visited = *lease;
+  if (quantizer_) return search_quantized(query, k, ef, visited, stats);
+
   std::size_t computed = 0;
   auto distance = [&](NodeId n) {
     ++computed;
     return metric_distance(metric_, query, vector_of(n));
   };
-  // Scratch for the visited marks, borrowed for this search only, so concurrent searches never share one
-  // (ADR 0010, 0024).
-  const VisitedPool::Lease lease = search_visited_.borrow();
-  VisitedTable& visited = *lease;
   // Zoom in through the upper layers greedily, then one wide beam on layer 0.
   const NodeId start[] = {greedy_descent(graph_.entry_point(), graph_.max_level(), 0, distance, visited)};
   const std::size_t lines = std::min(prefetch_lines_, (dim_ * sizeof(float) + 63) / 64);  // never past the vector
@@ -279,6 +309,41 @@ std::vector<SearchResult> HnswIndex::search(std::span<const float> input, std::s
 
   if (results.size() > k) results.resize(k);
   for (SearchResult& r : results) r.id = ids_[r.id];  // node number -> user id
+  if (stats != nullptr) stats->distance_computations = computed;
+  return results;
+}
+
+// Search on the int8 codes (ADR 0031): the same walk as search() with the code distance and the codes prefetched;
+// then the best rerank_ of the beam re-measured with float32 and re-sorted, or (rerank_ 0) the code distances kept.
+std::vector<SearchResult> HnswIndex::search_quantized(std::span<const float> query, std::size_t k, std::size_t ef,
+                                                      VisitedTable& visited, SearchStats* stats) const {
+  const ScalarQuantizer& q = *quantizer_;
+  std::size_t computed = 0;
+  auto distance = [&](NodeId n) {
+    ++computed;
+    return q.l2_squared(query, code_of(n));
+  };
+  const NodeId start[] = {greedy_descent(graph_.entry_point(), graph_.max_level(), 0, distance, visited)};
+  const std::size_t lines = std::min(prefetch_lines_, (dim_ + 63) / 64);  // a code is dim bytes
+  auto prefetch = [&](NodeId n) {
+    const auto* p = reinterpret_cast<const char*>(codes_.data() + static_cast<std::size_t>(n) * dim_);
+    for (std::size_t line = 0; line < lines; ++line) prefetch_read(p + line * 64);
+  };
+  auto results = lines == 0 ? search_layer(start, std::max(ef, k), layer_links(0), distance, visited)
+                            : search_layer(start, std::max(ef, k), layer_links(0), distance, visited, prefetch);
+
+  if (rerank_ > 0) {
+    if (results.size() > rerank_) results.resize(std::max(rerank_, k));
+    for (SearchResult& r : results) {
+      r.distance = metric_distance(metric_, query, vector_of(static_cast<NodeId>(r.id)));
+      ++computed;
+    }
+    std::sort(results.begin(), results.end(), closer);
+  } else if (metric_ == Metric::kCosine) {
+    for (SearchResult& r : results) r.distance *= 0.5f;  // unit vectors: |a - b|^2 = 2 - 2 cos, so 1 - cos = half
+  }
+  if (results.size() > k) results.resize(k);
+  for (SearchResult& r : results) r.id = ids_[r.id];
   if (stats != nullptr) stats->distance_computations = computed;
   return results;
 }

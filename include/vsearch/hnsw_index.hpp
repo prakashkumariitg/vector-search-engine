@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <unordered_map>
@@ -13,6 +14,7 @@
 #include "vsearch/graph_search.hpp"
 #include "vsearch/layered_graph.hpp"
 #include "vsearch/level_generator.hpp"
+#include "vsearch/scalar_quantizer.hpp"
 #include "vsearch/types.hpp"
 
 namespace vsearch {
@@ -91,6 +93,21 @@ class HnswIndex {
   void set_prefetch_lines(std::size_t lines) { prefetch_lines_ = lines; }
   std::size_t prefetch_lines() const { return prefetch_lines_; }
 
+  // int8 scalar quantization (ADR 0030, 0031). quantize() trains a ScalarQuantizer on the stored vectors and keeps
+  // a one-byte code per value; vectors added later are encoded with the same quantizer (values outside its range
+  // are clamped and counted in quantization_clamped()). From then on search walks the graph with code distances
+  // (asymmetric: the query stays float32) and re-ranks the best `rerank` of its beam with the float32 vectors,
+  // which stay in memory; rerank 0 returns the code distances as they are (for cosine, halved: 1 - cos). The graph
+  // itself is unchanged. L2 and cosine only (cosine vectors are unit length, so L2 ranks them the same); throws
+  // std::invalid_argument for inner product, std::logic_error if the index is empty. Calling it again retrains.
+  // Not saved with the index: re-run after load(). Not safe while searches or adds run.
+  void quantize();
+  bool quantized() const { return quantizer_.has_value(); }
+  const ScalarQuantizer& quantizer() const { return quantizer_.value(); }  // throws std::bad_optional_access
+  std::size_t quantization_clamped() const { return clamped_; }
+  void set_rerank(std::size_t candidates) { rerank_ = candidates; }  // used only when quantized; default 0
+  std::size_t rerank() const { return rerank_; }
+
   std::size_t dim() const { return dim_; }
   Metric metric() const { return metric_; }
   std::size_t size() const { return ids_.size(); }
@@ -128,13 +145,15 @@ class HnswIndex {
   // Bytes held, by part. The id map is an estimate (one hash node per id plus the bucket array).
   struct Memory {
     std::size_t vector_bytes = 0;
+    std::size_t code_bytes = 0;  // int8 codes and the quantizer, if quantized
     std::size_t id_bytes = 0;
     LayeredGraph::Memory graph;
-    std::size_t total() const { return vector_bytes + id_bytes + graph.total(); }
+    std::size_t total() const { return vector_bytes + code_bytes + id_bytes + graph.total(); }
   };
   Memory memory() const {
     Memory m;
     m.vector_bytes = data_.capacity() * sizeof(float);
+    m.code_bytes = codes_.capacity() + (quantizer_ ? 2 * dim_ * sizeof(float) : 0);
     m.id_bytes = ids_.capacity() * sizeof(VectorId) + node_of_.bucket_count() * sizeof(void*) +
                  node_of_.size() * (sizeof(void*) + sizeof(std::pair<const VectorId, NodeId>));
     m.graph = graph_.memory();
@@ -143,7 +162,11 @@ class HnswIndex {
 
  private:
   std::span<const float> vector_of(NodeId node) const { return {data_.data() + node * dim_, dim_}; }
+  std::span<const std::uint8_t> code_of(NodeId node) const { return {codes_.data() + node * dim_, dim_}; }
+  void encode_last();  // after a vector is appended to data_: appends its code, if quantized
   void insert(VectorId id, std::span<const float> vector, int level);
+  std::vector<SearchResult> search_quantized(std::span<const float> query, std::size_t k, std::size_t ef,
+                                             VisitedTable& visited, SearchStats* stats) const;
   // A function giving a node's links on one layer, for search_layer.
   auto layer_links(int layer) const {
     return [this, layer](NodeId n) { return graph_.links(n, layer); };
@@ -173,9 +196,13 @@ class HnswIndex {
   std::vector<float> data_;    // row-major, one row per node
   std::vector<VectorId> ids_;  // node -> user id
   std::unordered_map<VectorId, NodeId> node_of_;
-  VisitedTable visited_;                // scratch for insertion searches
-  mutable VisitedPool search_visited_;  // scratch for searches, one table per concurrent search (ADR 0024)
-  std::size_t prefetch_lines_ = 8;      // see set_prefetch_lines
+  VisitedTable visited_;                      // scratch for insertion searches
+  mutable VisitedPool search_visited_;        // scratch for searches, one table per concurrent search (ADR 0024)
+  std::size_t prefetch_lines_ = 8;            // see set_prefetch_lines
+  std::optional<ScalarQuantizer> quantizer_;  // set by quantize()
+  std::vector<std::uint8_t> codes_;           // row-major, one code per node, if quantized
+  std::size_t clamped_ = 0;                   // values clamped while encoding
+  std::size_t rerank_ = 0;                    // see set_rerank
 };
 
 }  // namespace vsearch

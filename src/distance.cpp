@@ -50,6 +50,24 @@ float l2_squared_scalar(const float* a, const float* b, std::size_t n) {
   return s;
 }
 
+float l2_squared_code_scalar(const float* q, const std::uint8_t* code, const float* lo, const float* step,
+                             std::size_t n) {
+  float acc[kLanes] = {};
+  const std::size_t full = n - n % kLanes;
+  for (std::size_t i = 0; i < full; i += kLanes) {
+    for (std::size_t j = 0; j < kLanes; ++j) {
+      const float d = q[i + j] - (lo[i + j] + static_cast<float>(code[i + j]) * step[i + j]);
+      acc[j] += d * d;
+    }
+  }
+  float s = reduce(acc);
+  for (std::size_t i = full; i < n; ++i) {
+    const float d = q[i] - (lo[i] + static_cast<float>(code[i]) * step[i]);
+    s += d * d;
+  }
+  return s;
+}
+
 float inner_product_scalar(const float* a, const float* b, std::size_t n) {
   float acc[kLanes] = {};
   const std::size_t full = n - n % kLanes;
@@ -102,11 +120,14 @@ struct KernelTable {
   Kernel kind;
   float (*l2)(const float*, const float*, std::size_t);
   float (*ip)(const float*, const float*, std::size_t);
+  float (*l2_code)(const float*, const std::uint8_t*, const float*, const float*, std::size_t);
 };
 
-constexpr KernelTable kScalarTable{Kernel::kScalar, detail::l2_squared_scalar, detail::inner_product_scalar};
+constexpr KernelTable kScalarTable{Kernel::kScalar, detail::l2_squared_scalar, detail::inner_product_scalar,
+                                   detail::l2_squared_code_scalar};
 #if defined(VSEARCH_HAVE_AVX2_KERNEL)
-constexpr KernelTable kAvx2Table{Kernel::kAvx2, detail::l2_squared_avx2, detail::inner_product_avx2};
+constexpr KernelTable kAvx2Table{Kernel::kAvx2, detail::l2_squared_avx2, detail::inner_product_avx2,
+                                 detail::l2_squared_code_avx2};
 #endif
 
 const KernelTable& table_for(Kernel kernel) {
@@ -159,3 +180,11 @@ float inner_product(std::span<const float> a, std::span<const float> b) {
 }
 
 }  // namespace vsearch
+
+namespace vsearch::detail {
+
+float l2_squared_code(const float* q, const std::uint8_t* code, const float* lo, const float* step, std::size_t n) {
+  return active().load(std::memory_order_relaxed)->l2_code(q, code, lo, step, n);
+}
+
+}  // namespace vsearch::detail

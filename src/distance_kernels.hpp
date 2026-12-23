@@ -15,6 +15,7 @@
 // files also use, or the linker could keep its AVX2-compiled copy for the whole program.
 
 #include <cstddef>
+#include <cstdint>
 
 namespace vsearch::detail {
 
@@ -22,11 +23,20 @@ inline constexpr std::size_t kLanes = 32;
 
 float l2_squared_scalar(const float* a, const float* b, std::size_t n);
 float inner_product_scalar(const float* a, const float* b, std::size_t n);
+// Squared L2 between a float query and an int8 code (ADR 0030/0031): element j is decoded as lo[j] + code[j] * step[j]
+// (multiply, then add) and then treated exactly as l2_squared treats it, so the result is bit-identical to
+// l2_squared(q, decoded) in the same kernel.
+float l2_squared_code_scalar(const float* q, const std::uint8_t* code, const float* lo, const float* step,
+                             std::size_t n);
 
 #if defined(VSEARCH_HAVE_AVX2_KERNEL)
 float l2_squared_avx2(const float* a, const float* b, std::size_t n);
 float inner_product_avx2(const float* a, const float* b, std::size_t n);
+float l2_squared_code_avx2(const float* q, const std::uint8_t* code, const float* lo, const float* step, std::size_t n);
 #endif
+
+// The code distance with the active kernel (the same choice as l2_squared).
+float l2_squared_code(const float* q, const std::uint8_t* code, const float* lo, const float* step, std::size_t n);
 
 bool cpu_has_avx2();  // CPUID says AVX2 and XGETBV says the OS saves the ymm registers
 

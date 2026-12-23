@@ -31,6 +31,7 @@ class ScalarQuantizer {
   void decode(std::span<const std::uint8_t> code, std::span<float> out) const;
   // Squared L2 between a float vector (a query) and a stored code, as if the code were decoded first:
   // sum over d of (query[d] - (lo[d] + code[d] * step[d]))^2. Asymmetric: only the stored side is approximate.
+  // Runs the active distance kernel (AVX2 or scalar, ADR 0023) and is bit-identical to l2_squared(query, decoded).
   // Sizes are not checked here (hot path); callers pass dim() of each.
   float l2_squared(std::span<const float> query, std::span<const std::uint8_t> code) const;
 

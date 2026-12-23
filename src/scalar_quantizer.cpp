@@ -6,6 +6,8 @@
 #include <string>
 #include <utility>
 
+#include "distance_kernels.hpp"
+
 namespace vsearch {
 
 namespace {
@@ -78,12 +80,7 @@ void ScalarQuantizer::decode(std::span<const std::uint8_t> code, std::span<float
 }
 
 float ScalarQuantizer::l2_squared(std::span<const float> query, std::span<const std::uint8_t> code) const {
-  float sum = 0.0f;
-  for (std::size_t d = 0; d < lo_.size(); ++d) {
-    const float diff = query[d] - (lo_[d] + static_cast<float>(code[d]) * step_[d]);
-    sum += diff * diff;
-  }
-  return sum;
+  return detail::l2_squared_code(query.data(), code.data(), lo_.data(), step_.data(), lo_.size());
 }
 
 }  // namespace vsearch
