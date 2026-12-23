@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "vsearch/hnsw_index.hpp"
+#include "vsearch/scalar_quantizer.hpp"
 
 namespace py = pybind11;
 
@@ -275,6 +276,60 @@ class Index {
   mutable std::atomic<std::uintptr_t> last_input_{0};  // test hook: where C++ read the last input
 };
 
+// int8 scalar quantization (ADR 0030) for studies from Python: train on rows, encode rows to uint8 codes, decode.
+class Quantizer {
+ public:
+  explicit Quantizer(vsearch::ScalarQuantizer q) : q_(std::move(q)) {}
+
+  static Quantizer train(const py::array& vectors) {
+    if (vectors.ndim() != 2 || vectors.shape(0) == 0) throw py::value_error("vectors must be 2-D (n, dim) with n >= 1");
+    const Rows rows = checked_rows(vectors, static_cast<std::size_t>(vectors.shape(1)), "vectors");
+    try {
+      return Quantizer(vsearch::ScalarQuantizer::train(rows.all(), rows.dim));
+    } catch (const std::invalid_argument& e) {
+      throw py::value_error(e.what());
+    }
+  }
+
+  // Returns (codes uint8 [n, dim], number of clamped values).
+  py::tuple encode(const py::array& vectors) const {
+    const Rows rows = checked_rows(vectors, q_.dim(), "vectors");
+    py::array_t<std::uint8_t> codes({static_cast<py::ssize_t>(rows.count), static_cast<py::ssize_t>(rows.dim)});
+    std::uint8_t* out = codes.mutable_data();
+    std::size_t clamped = 0;
+    try {
+      py::gil_scoped_release release;
+      for (std::size_t i = 0; i < rows.count; ++i) clamped += q_.encode(rows.row(i), {out + i * rows.dim, rows.dim});
+    } catch (const std::invalid_argument& e) {
+      throw py::value_error(e.what());
+    }
+    return py::make_tuple(codes, clamped);
+  }
+
+  py::array_t<float> decode(const py::array& codes_in) const {
+    if (!codes_in.dtype().is(py::dtype::of<std::uint8_t>()) || codes_in.ndim() != 2 ||
+        static_cast<std::size_t>(codes_in.shape(1)) != q_.dim() || (codes_in.flags() & py::array::c_style) == 0) {
+      throw py::value_error("codes must be uint8, C-contiguous, 2-D (n, " + std::to_string(q_.dim()) + ")");
+    }
+    const std::size_t n = static_cast<std::size_t>(codes_in.shape(0)), dim = q_.dim();
+    const auto* in = static_cast<const std::uint8_t*>(codes_in.data());
+    py::array_t<float> out({static_cast<py::ssize_t>(n), static_cast<py::ssize_t>(dim)});
+    float* o = out.mutable_data();
+    {
+      py::gil_scoped_release release;
+      for (std::size_t i = 0; i < n; ++i) q_.decode({in + i * dim, dim}, {o + i * dim, dim});
+    }
+    return out;
+  }
+
+  std::size_t dim() const { return q_.dim(); }
+  py::array_t<float> lo() const { return py::array_t<float>(q_.dim(), q_.lo().data()); }
+  py::array_t<float> step() const { return py::array_t<float>(q_.dim(), q_.step().data()); }
+
+ private:
+  vsearch::ScalarQuantizer q_;
+};
+
 }  // namespace
 
 PYBIND11_MODULE(vsearch, m) {
@@ -306,4 +361,13 @@ PYBIND11_MODULE(vsearch, m) {
       .def_property_readonly("seed", &Index::seed)
       .def_property_readonly("_last_input_address", &Index::last_input_address,
                              "Test hook: the address C++ read the last add / search input from (zero-copy proof).");
+  py::class_<Quantizer>(m, "ScalarQuantizer",
+                        "int8 scalar quantization (ADR 0030): per dimension, 255 equal steps over the training range.")
+      .def_static("train", &Quantizer::train, py::arg("vectors"), "Learn each dimension's range from float32 rows.")
+      .def("encode", &Quantizer::encode, py::arg("vectors"),
+           "Return (codes uint8 [n, dim], clamped): clamped counts values more than half a step outside the range.")
+      .def("decode", &Quantizer::decode, py::arg("codes"), "Return float32 [n, dim]: lo + code * step.")
+      .def_property_readonly("dim", &Quantizer::dim)
+      .def_property_readonly("lo", &Quantizer::lo)
+      .def_property_readonly("step", &Quantizer::step);
 }
