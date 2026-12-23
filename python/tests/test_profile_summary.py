@@ -59,3 +59,12 @@ def test_leaf_shares_all_needs_no_complete_stack_and_skips_loading():
     assert ps.leaf_shares_all(folded) == [("l2_squared_avx2", pytest.approx(0.6)),
                                           ("first_visit", pytest.approx(0.4))]
     assert ps.leaf_shares_all(["main;vsearch::HnswIndex::load 5"]) == []
+
+
+def test_library_counters_are_counted_only_while_the_worker_enables_them():
+    import profile_libraries as pl
+
+    cmd = pl.perf_command("cycles:u", "out.csv", "/x/ctl", "/x/ack", ["python", "w.py"])
+    assert "--delay=-1" in cmd and "--control=fifo:/x/ctl,/x/ack" in cmd  # off until "enable"
+    assert cmd[cmd.index("--") + 1:] == ["python", "w.py"]
+    assert pl.per_query({"cycles": 5_000_000.0}, 5, 1000) == {"cycles": 1000.0}
