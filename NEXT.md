@@ -15,11 +15,12 @@
 - **B7 session 3 (23 Dec): the gap explained.** ADR 0029, `bench/profile_libraries.py`: vsearch 502k instructions
   per query vs hnswlib 351k / FAISS 293k, but 3,197 RAM waits vs 8,292 / 8,703. 16 threads: 2–4% ahead of hnswlib,
   FAISS 1.18–1.23× ahead. README section "Why vsearch is (and isn't) behind hnswlib and FAISS".
-- **Next: the gate B7 run (PLAN.md row B7):** fresh clones; `bench/profile_search.sh` and `bench/profile_libraries.py`
-  from the clone; the A/B in short; CI; `docs/retrospective-b7.md`. Then (B8 time or spare): the instruction levers
-  in ADR 0029 (kernel dispatch once per search, inline `closer` / `slot_of`, 16-bit marks).
-- **Exact next command (WSL, a fresh clone):** `bash bench/profile_search.sh docs/results/profile-gate-b7`
-  (results on disk, never `/tmp`); close Task Manager first.
+- **Gate B7 passed (23 Dec)** at `2311411`: `docs/retrospective-b7.md` (instructions per query reproduced to 0.01%,
+  the A/B to within its range, TSan 155 / 155).
+- **Next: B8 (PLAN.md: choose round 2 on 10 May, B8 on 6 Jun):** the round-2 feature (int8 scalar quantization + re-rank
+  by default, or filtered search) with its trade-off measured, and tombstone deletes. If time allows first: the
+  instruction levers in ADR 0029.
+- **Exact next command:** none yet: B8 starts with choosing round 2 (an ADR).
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.

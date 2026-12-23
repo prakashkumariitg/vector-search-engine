@@ -5,7 +5,7 @@
 An approximate nearest-neighbour search library in C++20, written from scratch around an HNSW graph index (Malkov
 & Yashunin, 2016) and checked against exact brute-force search at every step.
 
-> **Status (Gate B6 passed: the minimum version; working toward B7):** HNSW insert and search with the paper's neighbour-selection
+> **Status (Gates B6, the minimum version, and B7, profiling and prefetching, passed; next B8):** HNSW insert and search with the paper's neighbour-selection
 > heuristic; L2, inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
@@ -13,7 +13,7 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib on one thread, 2–4% ahead on 16).
 > 155 C++ and 99 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
 > forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
-> [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md).
+> [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md).
 
 ## How a search works
 
