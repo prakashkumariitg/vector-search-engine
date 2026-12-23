@@ -25,9 +25,13 @@
   (bit-identical to scalar and to decode-then-l2), bench `--quantize --rerank R`, `scripts/quantization_ab.py`.
   SIFT-1M ef 80: recall 0.9740 / 0.9658 / 0.9740 (float / codes / re-rank 20); QPS 1.00–1.03× codes only, 0.97–0.98×
   re-rank 20: no speed-up (prefetching took the memory win). 8 tests, 6 plants caught; 171 C++ tests.
-- **Next: B8 session 3:** a codes-only mode that drops the float32 vectors (memory 673 → ~290 MiB), the 16-thread
-  run with codes, then tombstone deletes (session 4) and the gate.
-- **Exact next command:** none yet (session 3 starts with the codes-only mode).
+- **B8 session 3 (23 Dec): codes only, and where int8 pays.** ADR 0032: `drop_float_vectors()` (search-only),
+  `--drop-floats`, `quantization_ab.py --configs/--variants/--threads`, clustered 100k set. Re-rank 20 at float recall:
+  1.15–1.20× (100k, codes fit L3), 1.38–1.52× (SIFT-1M, 16 threads), ~1.0× (SIFT-1M, 1 thread). Codes only: SIFT-1M
+  673 → 307 MiB. 1 test, 6 plants (5 caught, 1 not a bug).
+- **Next: B8 session 4: tombstone deletes** (PLAN.md: deleted vectors never returned; recall after 10% deletes
+  measured), then the gate B8 run.
+- **Exact next command:** none yet (session 4 starts with the delete design: marks, search skipping, ADR).
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.

@@ -1,0 +1,22 @@
+env       GCC 15.2.0; NDEBUG, optimised; 64-bit; 16 logical CPUs usable by this process; searches run on 16 threads; distance kernel avx2 (best here: avx2)
+dataset   data/clustered100k/clustered100k: 100000 base x 128 dims, 100 queries, truth top-100
+
+loaded    data/clustered100k/m16-efc200.vsidx (56.5 MiB) in 0.315 s
+
+index     HNSW (heuristic), m=16 caps 16/32 efConstruction=200 seed=42, load 0.315 s, layers 100000 6073 389 19 3, prefetch 8 lines
+check     all 8 rules hold; unreachable from the entry point, per layer: L0 12 L1 14 L2 1 L3 0 L4 0
+memory    67.00 MiB = 703 B/node: vectors 512, links 142 (16.1 links/node), bookkeeping 8, ids 41; 4 heap blocks for links
+search    k=10, 101 timed passes per row, median pass
+efSearch   recall@k        QPS     us/query     dist/query
+      20     0.9820      46367         21.6          306.1
+      40     1.0000      45677         21.9          387.0
+     100     1.0000      38390         26.0          631.5
+latency   ef 20: p50 45.2 us, p99 379.0 us, max 379.0 us (each query timed alone, one thread)
+latency   ef 40: p50 65.0 us, p99 171.0 us, max 171.0 us (each query timed alone, one thread)
+latency   ef 100: p50 128.6 us, p99 481.8 us, max 481.8 us (each query timed alone, one thread)
+
+summary   fastest efSearch reaching recall@10 >= 0.95, per (M, efConstruction)
+   M    efC   build s      MiB   B/node     ef    recall      QPS     dist/q
+  16    200      0.31    67.00      703     20    0.9820    46367      306.1
+
+process   peak memory 178.8 MiB (whole process, dataset included)

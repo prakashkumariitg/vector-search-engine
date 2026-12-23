@@ -11,7 +11,7 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
 > build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib on one thread, 2–4% ahead on 16).
-> 171 C++ and 103 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
+> 172 C++ and 103 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
 > forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
 > [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md).
 
@@ -396,9 +396,18 @@ between the 10th and 11th neighbours is often smaller than the rounding. Re-rank
 | recall@10 | 0.9740 | 0.9658 | **0.9740** |
 | QPS ÷ float32 (ef 40 / 80 / 200) | 1 | 1.02 / 1.03 / 1.00× | 0.98 / 0.97 / 0.97× |
 
-Re-ranking 20 gives float32 recall exactly. But **no speed-up**: prefetching had already hidden most of the memory
-wait, and the code kernel does more work per value. On this machine int8 is a memory feature, worth it only when the
-float32 vectors leave RAM (next: a codes-only mode, and 16 threads).
+Re-ranking 20 gives float32 recall exactly. But on one thread on SIFT-1M, **no speed-up**: neither the floats
+(512 MB) nor the codes (128 MB) fit in the 16 MB L3. Where it pays ([ADR 0032](docs/decisions/0032-codes-only-and-where-int8-pays.md),
+`scripts/quantization_ab.py`), QPS ÷ float32 with re-ranking 20, recall equal to float32:
+
+| | codes fit in L3? | re-rank 20 |
+|---|---|---:|
+| clustered 100k, 1 thread (ef 20 / 40 / 100) | yes (12 MB; floats 49 MB don't) | **1.15 / 1.20 / 1.20×** |
+| SIFT-1M, 1 thread (ef 40 / 80 / 200) | no | 1.00 / 1.02 / 1.01× |
+| SIFT-1M, **16 threads** (ef 40 / 80 / 200) | no, but 16 threads share the memory | **1.38 / 1.42 / 1.52×** |
+
+**Codes only** (`drop_float_vectors()`, `--drop-floats`): SIFT-1M index 673 → **307 MiB**, recall 0.9740 → 0.9658 at
+ef 80; search-only (no adds, no re-ranking, no save).
 
 ## Design decisions
 
@@ -409,7 +418,7 @@ design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), 
 Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
 comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028),
 why vsearch is behind hnswlib and FAISS (0029), round 2: int8 scalar quantization (0030),
-searching the graph on codes (0031).
+searching the graph on codes (0031), codes only and where int8 pays (0032).
 
 ## Structure
 
