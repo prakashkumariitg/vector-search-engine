@@ -222,8 +222,8 @@ class HnswIndex {
   HnswParams params_;
   LevelGenerator levels_;
   LayeredGraph graph_;
-  std::vector<float> data_;    // row-major, one row per node
-  std::vector<VectorId> ids_;  // node -> user id (a deleted node keeps its old id)
+  std::vector<float> data_;            // row-major, one row per node
+  std::vector<VectorId> ids_;          // node -> user id (a deleted node keeps its old id)
   std::vector<std::uint8_t> deleted_;  // node -> 1 if removed (a tombstone)
   std::size_t deleted_count_ = 0;
   std::unordered_map<VectorId, NodeId> node_of_;
