@@ -17,10 +17,14 @@
   FAISS 1.18–1.23× ahead. README section "Why vsearch is (and isn't) behind hnswlib and FAISS".
 - **Gate B7 passed (23 Dec)** at `2311411`: `docs/retrospective-b7.md` (instructions per query reproduced to 0.01%,
   the A/B to within its range, TSan 155 / 155).
-- **Next: B8 (PLAN.md: choose round 2 on 10 May, B8 on 6 Jun):** the round-2 feature (int8 scalar quantization + re-rank
-  by default, or filtered search) with its trade-off measured, and tombstone deletes. If time allows first: the
-  instruction levers in ADR 0029.
-- **Exact next command:** none yet: B8 starts with choosing round 2 (an ADR).
+- **B8 session 1 (23 Dec): round 2 chosen, the quantizer.** ADR 0030: int8 scalar quantization + re-rank.
+  `ScalarQuantizer` (8 C++ tests, 5 planted bugs caught: one only by UBSan), Python binding (3 tests),
+  `bench/quantization_study.py`: brute-force recall@10 codes only 0.989 (SIFT-1M) / 0.970 (synthetic), re-rank 20 →
+  0.9994 / 1.0000.
+- **Next: B8 session 2:** HNSW search on codes (`HnswIndex` stores codes; the graph walk uses
+  `ScalarQuantizer::l2_squared`; re-rank the best R with float32), an AVX2 code distance, `--quantize` / `--rerank` in
+  the bench, the recall / QPS / memory table on SIFT-1M. Then tombstone deletes (session 3) and the gate.
+- **Exact next command:** none yet (session 2 starts with the HnswIndex change).
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.

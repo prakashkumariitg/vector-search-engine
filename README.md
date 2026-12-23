@@ -11,7 +11,7 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
 > build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib on one thread, 2–4% ahead on 16).
-> 155 C++ and 99 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
+> 163 C++ and 103 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
 > forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
 > [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md).
 
@@ -374,6 +374,21 @@ Inputs are read in place (no copy, tested by comparing addresses) and results ar
 in parallel, an add runs alone, and a waiting add goes ahead of searches that arrive after it).
 `bash scripts/test_python_asan.sh` runs the Python tests against a module built with AddressSanitizer and UBSan.
 
+## int8 scalar quantization (round 2, in progress)
+
+Each value stored in one byte instead of four: per dimension, 255 equal steps over the training range
+([ADR 0030](docs/decisions/0030-round-2-scalar-quantization.md)). First measured alone, by brute force
+(`python bench/quantization_study.py`), recall@10 against the exact top 10:
+
+| dataset | codes only | re-rank best 20 with float32 |
+|---|---:|---:|
+| SIFT-1M (10,000 queries) | 0.9890 | 0.9994 (exact float32: 0.9992, ties) |
+| synthetic floats (100k, clustered Gaussian) | 0.9699 | 1.0000 |
+
+128 bytes per vector instead of 512. Even SIFT, whose values are whole numbers, loses 1.1% with codes alone: the gap
+between the 10th and 11th neighbours is often smaller than the rounding. Re-ranking 2k candidates recovers it. Next:
+searching the graph on codes.
+
 ## Design decisions
 
 Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exact search as ground truth (0002),
@@ -382,7 +397,7 @@ table (0010), the selection heuristic (0011), the invariant checker (0012), metr
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
 Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
 comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028),
-why vsearch is behind hnswlib and FAISS (0029).
+why vsearch is behind hnswlib and FAISS (0029), round 2: int8 scalar quantization (0030).
 
 ## Structure
 
