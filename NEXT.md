@@ -12,10 +12,13 @@
 - **B7 session 2 (23 Dec): prefetching done.** ADR 0028: two passes in `search_layer`, 8 lines per vector by
   default; SIFT-1M 1.31–1.42× faster, IPC 0.75, RAM lines −67%; hnswlib now 1.02–1.07× faster, FAISS 1.00–1.08×.
   Results: `docs/results/prefetch-ab-20261223`, `profile-sift1m-prefetch8`, `compare-sift1m-1thread-prefetch`.
-- **Next: B7 session 3 (PLAN.md row B7):** the README's "why we are X% below hnswlib" section from the evidence
-  (what is left: visited marks 19%, neighbour lists 14%); optionally the 16-thread comparison with prefetching and
-  prefetching in the build; then the gate B7 run.
-- **Exact next command (WSL, repo root):** `python bench/compare.py --config bench/compare_sift1m_16threads.json --out ~/prof/cmp16`
+- **B7 session 3 (23 Dec): the gap explained.** ADR 0029, `bench/profile_libraries.py`: vsearch 502k instructions
+  per query vs hnswlib 351k / FAISS 293k, but 3,197 RAM waits vs 8,292 / 8,703. 16 threads: 2–4% ahead of hnswlib,
+  FAISS 1.18–1.23× ahead. README section "Why vsearch is (and isn't) behind hnswlib and FAISS".
+- **Next: the gate B7 run (PLAN.md row B7):** fresh clones; `bench/profile_search.sh` and `bench/profile_libraries.py`
+  from the clone; the A/B in short; CI; `docs/retrospective-b7.md`. Then (B8 time or spare): the instruction levers
+  in ADR 0029 (kernel dispatch once per search, inline `closer` / `slot_of`, 16-bit marks).
+- **Exact next command (WSL, a fresh clone):** `bash bench/profile_search.sh docs/results/profile-gate-b7`
   (results on disk, never `/tmp`); close Task Manager first.
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run

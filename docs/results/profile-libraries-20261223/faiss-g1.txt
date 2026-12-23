@@ -1,0 +1,1 @@
+faiss: 3,562 QPS while counting

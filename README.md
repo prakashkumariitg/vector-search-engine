@@ -10,7 +10,7 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
 > bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
-> build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib).
+> build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib on one thread, 2–4% ahead on 16).
 > 155 C++ and 99 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
 > forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
 > [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md).
@@ -252,14 +252,34 @@ flamegraph in [docs/results](docs/results/profile-sift1m-20261223)).
 
 ![Recall vs QPS on SIFT-1M, one search thread, with prefetching](docs/compare-sift1m-1thread-prefetch.png)
 
+### Why vsearch is (and isn't) behind hnswlib and FAISS
+
+Measured with the same counters on all three libraries, each searching its own saved SIFT-1M index on one thread
+([ADR 0029](docs/decisions/0029-why-behind-hnswlib.md); `python bench/profile_libraries.py`):
+
+| per query, efSearch 80 | vsearch | hnswlib | FAISS |
+|---|---:|---:|---:|
+| instructions | **502k** | 351k | 293k |
+| cache lines waited for from RAM | **3,197** | 8,292 | 8,703 |
+| IPC | **0.73** | 0.52 | 0.44 |
+| cycles | 690k | 679k | 667k |
+
+- **One thread, 2–7% behind hnswlib and 0–8% behind FAISS at equal recall:** vsearch executes **43–71% more
+  instructions** per query, and waits on RAM **2.6× less** (whole-vector prefetching); the two nearly cancel.
+- **16 threads, at equal recall: 2–4% *ahead* of hnswlib, 18–23% behind FAISS** (chart:
+  [docs/compare-sift1m-16threads-prefetch.png](docs/compare-sift1m-16threads-prefetch.png)). With two threads per core,
+  the core hides memory waits itself, so instruction count matters more: FAISS executes the fewest.
+- **Where the extra instructions are** (sampled): a kernel-dispatch check and a wrapper on every distance call, a heap
+  comparator and a neighbour-list lookup that aren't inlined. Fixing those is the next experiment, not yet a result.
+
 ## Known limits
 
 - **Nothing larger than SIFT-1M.**
   `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
 - **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none); the
   results tables above the "Distance kernels" section predate the kernels.
-- **hnswlib and FAISS are still slightly faster:** 2–7% / 0–8% on one thread at equal recall on SIFT-1M, after
-  prefetching (the 16-thread comparison predates it). What's left waits on the visited marks and neighbour lists.
+- **hnswlib and FAISS are still slightly faster on one thread:** 2–7% / 0–8% at equal recall on SIFT-1M; on 16
+  threads vsearch is 2–4% ahead of hnswlib and 18–23% behind FAISS. The cause is instruction count (ADR 0029).
 - **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
   drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
 - **No deletes, and no search during inserts.** Searches run concurrently, and `add_many` builds in parallel, but
@@ -361,7 +381,8 @@ how recall and speed are measured (0004), beam search (0005), HNSW insert and se
 table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
 design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
 Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
-comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028).
+comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028),
+why vsearch is behind hnswlib and FAISS (0029).
 
 ## Structure
 

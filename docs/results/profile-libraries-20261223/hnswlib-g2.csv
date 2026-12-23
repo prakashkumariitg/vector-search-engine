@@ -1,0 +1,8 @@
+# started on Wed Dec 23 12:26:01 2026
+
+33722077460,,cycles:u,14207624197,100.00,,
+59189608,,ls_dmnd_fills_from_sys.lcl_l2:u,14207624197,100.00,,
+50144204,,ls_dmnd_fills_from_sys.int_cache:u,14207624197,100.00,,
+486714294,,ls_hw_pf_dc_fills.mem_io_local:u,14207624197,100.00,,
+97379753,,ls_sw_pf_dc_fills.mem_io_local:u,14207624197,100.00,,
+17574449529,,ex_ret_instr:u,14207624197,100.00,,
