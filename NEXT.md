@@ -33,10 +33,11 @@
   only with a full live beam), rule 8 with tombstones, save refuses, Python `Index.remove`, `bench/delete_study.py`.
   SIFT-1M 10% deleted: 0 returned, recall ef 80 0.9740 → 0.9775, QPS 0.87–0.94× at equal recall. 7 tests (179 C++),
   7 plants caught.
-- **Next: the gate B8 run (PLAN.md row B8):** fresh clones; quantization A/B (1 and 16 threads) and the delete study
-  from the clone; TSan; CI; `docs/retrospective-b8.md`; PLAN.md B8 marked passed.
-- **Exact next command (WSL, a fresh clone):** `taskset -c 2 python bench/delete_study.py --share 0.1` after
-  `scripts/setup_wsl.sh` and copying the SIFT-1M files and saved index.
+- **Gate B8 passed (27 Dec)** at `6ddce5b`: `docs/retrospective-b8.md`. Fresh clones: brute-force study identical; 0
+  deleted ids returned; equal-recall delete cost 0.88–0.91×; 16-thread re-rank 20 1.33–1.43×; TSan and `-march=x86-64-v3`
+  179 / 179. The 100k one-thread ratio varied (1.08–1.25×); README reports both.
+- **Next: B-final (PLAN.md row B-final, 27 Jun):** every number re-run from a clean clone; README, architecture diagram,
+  ADRs, demo video, CV bullets final.
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.

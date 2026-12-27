@@ -5,7 +5,7 @@
 An approximate nearest-neighbour search library in C++20, written from scratch around an HNSW graph index (Malkov
 & Yashunin, 2016) and checked against exact brute-force search at every step.
 
-> **Status (Gates B6, the minimum version, and B7, profiling and prefetching, passed; next B8):** HNSW insert and search with the paper's neighbour-selection
+> **Status (Gates B6, the minimum version, B7, profiling and prefetching, and B8, int8 quantization and deletes, passed; next B-final):** HNSW insert and search with the paper's neighbour-selection
 > heuristic; L2, inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that
 > rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
 > zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
@@ -13,7 +13,7 @@ An approximate nearest-neighbour search library in C++20, written from scratch a
 > build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib on one thread, 2–4% ahead on 16).
 > 179 C++ and 104 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
 > forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
-> [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md).
+> [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md), [B8](docs/retrospective-b8.md).
 
 ## How a search works
 
@@ -402,9 +402,9 @@ Re-ranking 20 gives float32 recall exactly. But on one thread on SIFT-1M, **no s
 
 | | codes fit in L3? | re-rank 20 |
 |---|---|---:|
-| clustered 100k, 1 thread (ef 20 / 40 / 100) | yes (12 MB; floats 49 MB don't) | **1.15 / 1.20 / 1.20×** |
+| clustered 100k, 1 thread (ef 20 / 40 / 100) | yes (12 MB; floats 49 MB don't) | **1.15 / 1.20 / 1.20×** (gate re-run: 1.08 / 1.25 / 1.22×) |
 | SIFT-1M, 1 thread (ef 40 / 80 / 200) | no | 1.00 / 1.02 / 1.01× |
-| SIFT-1M, **16 threads** (ef 40 / 80 / 200) | no, but 16 threads share the memory | **1.38 / 1.42 / 1.52×** |
+| SIFT-1M, **16 threads** (ef 40 / 80 / 200) | no, but 16 threads share the memory | **1.38 / 1.42 / 1.52×** (gate re-run: 1.33 / 1.41 / 1.43×) |
 
 **Codes only** (`drop_float_vectors()`, `--drop-floats`): SIFT-1M index 673 → **307 MiB**, recall 0.9740 → 0.9658 at
 ef 80; search-only (no adds, no re-ranking, no save).
@@ -452,3 +452,6 @@ searching the graph on codes (0031), codes only and where int8 pays (0032), tomb
 | `docs/retrospective-b-mvp.md` | Gate B-MVP evidence and the retrospective |
 | `docs/retrospective-b4.md` | Gate B4 evidence (fresh clones, Windows and WSL) and the January retrospective |
 | `docs/retrospective-b5.md` | Gate B5 evidence (SIFT-1M, AVX2) and retrospective notes |
+| `docs/retrospective-b6.md` | Gate B6 evidence (the minimum version from fresh clones; hnswlib and FAISS) and retrospective notes |
+| `docs/retrospective-b7.md` | Gate B7 evidence (profiling and prefetching from fresh clones) and retrospective notes |
+| `docs/retrospective-b8.md` | Gate B8 evidence (int8 quantization and deletes from fresh clones) and retrospective notes |

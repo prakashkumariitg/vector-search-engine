@@ -65,3 +65,9 @@ Index memory: SIFT-1M **673 MiB float32, 795 with codes, 307 with the floats dro
 - **The comparison with hnswlib / FAISS (ADR 0026, 0029) is float32 against float32;** quantized vsearch against their
   float search wouldn't be fair (FAISS has its own `IndexHNSWSQ`). Not claimed.
 - Not done: adds and saving with codes only (format v2), a codes-only build. B8 continues with tombstone deletes.
+
+## Gate B8 re-run (27 Dec, fresh clone)
+
+Re-rank 20 ÷ float32: clustered 100k one thread 1.08 / 1.25 / 1.22× (ef 20 / 40 / 100; committed 1.15 / 1.20 / 1.20×);
+SIFT-1M one thread 1.02 / 1.03 / 1.03×; SIFT-1M 16 threads 1.33 / 1.41 / 1.43×. Quote 100k as 1.08–1.25×: its runs
+vary by up to ±10% (`docs/retrospective-b8.md`).
