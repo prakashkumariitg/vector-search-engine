@@ -9,6 +9,8 @@ independent accumulators (which the compiler can also vectorise with baseline SS
 8-wide AVX2 instructions. Every run is a separate process pinned to one CPU; runs are interleaved and the variant
 order rotates (old scalar avx2, scalar avx2 old, ...). SIFT distances are whole numbers, so all three kernels give
 identical distances: recall and distances per query must match exactly across variants, or the script stops.
+The new variants search with --prefetch 0 (the one-pass loop, as the old bench has): since prefetching became the
+default (ADR 0028), leaving it on would credit its 1.3-1.4x on SIFT-1M to the kernels (found at B-final).
 Needs data/siftsmall and, unless --skip-1m, data/sift with the index saved by
 `vsearch_bench --data data/sift/sift --index hnsw --save-index data/sift/sift-m16-efc200.vsidx`.
 """
@@ -52,7 +54,8 @@ def main():
     def command(variant, bench_args):
         if variant == "old":
             return [args.old_bench] + bench_args
-        return [args.bench] + bench_args + ["--kernel", variant]
+        prefetch_off = ["--prefetch", "0"] if "hnsw" in bench_args else []  # the bench refuses it for brute force
+        return [args.bench] + bench_args + ["--kernel", variant] + prefetch_off
 
     results = {}  # (config, variant) -> list of parsed runs
     for run in range(args.runs):
