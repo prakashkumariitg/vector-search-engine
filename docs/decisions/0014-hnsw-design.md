@@ -2,6 +2,11 @@
 
 Date: 27 Dec 2026 (done 16 Dec) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0015](0015-flat-link-layout.md) flat link layout;
+[ADR 0024](0024-concurrent-search.md) concurrent search; [ADR 0025](0025-parallel-build.md) parallel build;
+[ADR 0028](0028-prefetching.md) prefetching; [ADR 0031](0031-quantized-graph-search.md) int8 search;
+[ADR 0033](0033-tombstone-deletes.md) deletes.
+
 This summarises the HNSW design that ADRs 0005–0013 built up piece by piece, with the Gate B2 measurements.
 
 ## The design

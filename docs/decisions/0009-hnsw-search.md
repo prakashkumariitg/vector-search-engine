@@ -2,6 +2,11 @@
 
 Date: 22 Dec 2026 (done 14 Dec) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0024](0024-concurrent-search.md) added
+`search_many` on several threads; [ADR 0028](0028-prefetching.md) added prefetching;
+[ADR 0031](0031-quantized-graph-search.md) added search on int8 codes with re-ranking;
+[ADR 0033](0033-tombstone-deletes.md) made deleted nodes never returned.
+
 ## Context
 
 Insertion (ADR 0008) builds the layered graph. Search walks it.

@@ -2,6 +2,9 @@
 
 Date: 18 Dec 2026 (done 14 Dec) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0008](0008-hnsw-insert.md) replaced the flat graph
+with HNSW; the flat NSW index stays for comparison (`vsearch_bench --index nsw`).
+
 ## Context
 
 Day 4's beam search needs a graph. Linking every vector to its true nearest neighbours costs O(n²) brute force;

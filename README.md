@@ -3,17 +3,74 @@
 [![ci](https://github.com/prakashkumariitg/vector-search-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/prakashkumariitg/vector-search-engine/actions/workflows/ci.yml)
 
 An approximate nearest-neighbour search library in C++20, written from scratch around an HNSW graph index (Malkov
-& Yashunin, 2016) and checked against exact brute-force search at every step.
+& Yashunin, 2016) and checked against exact brute-force search at every step. Python bindings, AVX2 distance
+kernels, concurrent search, parallel build, int8 quantization and deletes; measured against hnswlib and FAISS.
 
-> **Status (Gates B6, the minimum version, B7, profiling and prefetching, and B8, int8 quantization and deletes, passed; next B-final):** HNSW insert and search with the paper's neighbour-selection
-> heuristic; L2, inner product and cosine; a flat cache-friendly link layout; versioned binary save / load that
-> rejects corrupt files; a graph invariant checker run after every build and every load; Python bindings with
-> zero-copy numpy and a fair comparison with hnswlib; builds and searches SIFT-1M; AVX2 distance kernels with a
-> bit-identical scalar fallback, chosen at run time; concurrent search (8× on 16 threads at SIFT-1M) and parallel
-> build (SIFT-1M in 83 s), checked by ThreadSanitizer; software prefetching, found with perf (within 2–7% of hnswlib on one thread, 2–4% ahead on 16).
-> 179 C++ and 104 Python tests; CI on GCC, Clang (ASan + UBSan), Clang (TSan) and MSVC (each also
-> forced to the scalar kernel), a Python job and a clang-format check. A fair comparison with hnswlib and FAISS on SIFT-1M. Gate checks:
-> [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md), [B8](docs/retrospective-b8.md).
+## At a glance
+
+| | |
+|---|---|
+| **Search, SIFT-1M** (1M × 128, recall@10 0.974 at efSearch 80) | **3,631 QPS on one thread, 24,255 on 16**; p99 471 µs on one thread |
+| **Against hnswlib and FAISS** (same data, parameters and threads; at equal recall) | One thread: hnswlib 2–7% and FAISS 0–8% faster. 16 threads: **2–4% ahead of hnswlib**, FAISS 18–23% ahead |
+| **What closed the gap** | From ~3× behind hnswlib: AVX2 kernels, then prefetching found with `perf` (1.31–1.42×; cache lines from RAM −67%) |
+| **Scaling** (8 cores, 16 threads) | Search 8.0× on 16 threads; build 7.8× (SIFT-1M in 83 s) |
+| **int8 quantization** | Re-ranking 20 keeps float32 recall: 1.33–1.52× faster on 16 threads; codes only: index 673 → 307 MiB |
+| **Deletes** (tombstones) | 0 deleted ids ever returned; 6–13% slower at equal recall with 10% deleted |
+| **Checked by** | 179 C++ and 114 Python tests; CI on GCC, Clang (ASan + UBSan, TSan) and MSVC, each also on the scalar kernel; planted bugs for every feature; every gate re-run from fresh clones |
+
+One laptop: AMD Ryzen 7 7435HS (8 cores, 16 MB L3), 24 GB; the comparison runs in WSL2 Ubuntu from Python, one
+batch call per pass. Ratios measured within one interleaved run are the robust numbers; absolute QPS drifts ±20%
+between sessions. Gates passed, each with its evidence from fresh clones: [B-MVP](docs/retrospective-b-mvp.md),
+[B4](docs/retrospective-b4.md), [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md),
+[B7](docs/retrospective-b7.md), [B8](docs/retrospective-b8.md). Next: B-final (every number re-run from a clean clone).
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph PY["Python module (pybind11)"]
+    PI["vsearch.Index<br/>zero-copy numpy, GIL released,<br/>reader-writer lock"]
+    PQ["vsearch.ScalarQuantizer"]
+  end
+  subgraph LIB["C++ library: include/vsearch, src"]
+    H["HnswIndex<br/>add, add_many · search, search_many<br/>quantize · remove · save, load · check"]
+    G["LayeredGraph<br/>flat link arrays per layer"]
+    LV["level generator<br/>P(level ≥ l) = M^-l"]
+    NS["neighbour selection<br/>(the paper's heuristic)"]
+    S["search_layer<br/>beam search, prefetching,<br/>accept filter for deletes"]
+    VP["VisitedPool<br/>one table per concurrent search"]
+    Q["ScalarQuantizer<br/>int8 codes"]
+    D["distance dispatch<br/>(chosen once at start-up)"]
+    K1["AVX2 kernels"]
+    K2["scalar kernels<br/>(bit-identical)"]
+    IO["save / load<br/>binary format v1"]
+    C["graph_check<br/>8 invariant rules"]
+    BF["BruteForceIndex<br/>exact answers: the referee"]
+  end
+  subgraph MEAS["Measuring"]
+    BENCH["vsearch_bench<br/>(tools/bench.cpp)"]
+    SCR["scripts/, bench/<br/>A/B runners, studies, perf,<br/>hnswlib and FAISS comparison"]
+  end
+  PI --> H
+  PQ --> Q
+  H --> G & LV & NS & S & Q & IO & C
+  S --> VP
+  S --> D
+  NS --> D
+  Q --> D
+  D --> K1 & K2
+  IO --> C
+  BENCH --> H & BF
+  SCR --> BENCH & PI
+  classDef hot stroke-width:3px
+  class H,S,VP,D,K1 hot
+```
+
+Thick borders: the search path, where the time goes (ADR 0027). Every part is used through `HnswIndex`. The beam
+search (a template over how links are stored and how distance is computed) and neighbour selection are tested alone
+and shared with the flat NSW index, the earlier design kept for comparison; the invariant checker reads only the
+graph. The AVX2 kernels are the only code compiled for AVX2, so one
+binary runs on any x86-64 CPU. Loading runs the invariant checker, so a corrupt file fails before it's searched.
 
 ## How a search works
 
@@ -29,46 +86,89 @@ Each vector gets a random top layer (P(layer ≥ l) = M⁻ˡ). Insert runs the s
 up to M diverse neighbours on each of its layers (paper Algorithm 4), trimming neighbours' lists that overflow.
 Bigger efSearch: higher recall, more distance computations.
 
-## Results
+## Usage
 
-> **Measured 16 Dec with the old one-accumulator distance loop**, before the AVX2 kernels: kept as measured. The
-> same build today is 2.5× faster on SIFT-small HNSW search and 5.6× on brute force; see "Distance kernels".
+From [`examples/quickstart.cpp`](examples/quickstart.cpp), which CI compiles and runs as a test:
 
-Single thread, recall@10, k = 10. QPS: median of 3 separate runs, with the min–max range. "×" is the speed-up over
-our brute force, measured **in the same interleaved runs**, on the same data, **at that recall**.
+```cpp
+#include "vsearch/hnsw_index.hpp"
 
-| Dataset | Index | efSearch | recall@10 | QPS (range) | µs/query | distances/query | × brute force |
-|---|---|---|---|---|---|---|---|
-| SIFT-small, 10,000 × 128 | brute force | – | 1.000 | 848 (847–859) | 1,179 | 10,000 | 1 |
-| | HNSW | 10 | 0.937 | 26,550 (25,844–26,656) | 38 | 204 | 31 |
-| | HNSW | 16 | 0.965 | 19,762 (19,614–19,770) | 51 | 262 | 23 |
-| | HNSW | 20 | **0.980** | **16,399** (16,385–17,344) | 61 | 302 | **19** |
-| | HNSW | 40 | 0.996 | 10,214 (9,889–10,564) | 98 | 482 | 12 |
-| | HNSW | 160 | 1.000 | 3,623 (3,608–3,804) | 276 | 1,196 | 4.3 |
-| Clustered, 200,000 × 128 | brute force | – | 1.000 | 42 (34–42) | 23,800 | 200,000 | 1 |
-| | HNSW | 10 | 0.851 | 12,348 (9,770–12,506) | 81 | 285 | 294 |
-| | HNSW | 20 | 0.960 | 9,442 (7,236–9,458) | 106 | 351 | 225 |
-| | HNSW | 40 | **0.987** | **7,228** (5,481–7,255) | 138 | 423 | **172** |
-| | HNSW | 100 | 1.000 | 4,877 (3,995–4,937) | 205 | 548 | 116 |
+vsearch::HnswIndex index(/*dim=*/kDim, vsearch::Metric::kL2, {.m = 16, .ef_construction = 200});
+for (vsearch::VectorId id = 0; id < 1000; ++id) index.add(id, random_vector());
+auto hits = index.search(query, /*k=*/10, /*ef=*/40);  // closest first: hits[i].id, hits[i].distance
 
-HNSW: M = 16, efConstruction = 200, heuristic neighbour selection, seed 42. Build (single thread): SIFT-small
-3.1 s, 6.7 MiB (704 B/node); 200k 152 s (133–156), 134 MiB (702 B/node). Every graph passed all 8 invariant rules
-before it was timed. The speed-up grows with n: HNSW's work grows roughly with log n, brute force's with n.
+index.save(path);                              // writes a .tmp file, then renames it over the target
+auto loaded = vsearch::HnswIndex::load(path);  // throws vsearch::FormatError on a damaged file
+```
 
-**Absolute QPS on this laptop drifts by about ±20% between sessions, even pinned** (SIFT-small at ef 20 measured
-14,311 to 17,672 QPS on one day). Speed-ups hold within one interleaved run (19–21× at ef 20 in four runs) and
-distance counts never vary; compare those, not raw QPS.
+Smaller `distance` is always closer: squared L2, the negated inner product, or 1 − cosine. `BruteForceIndex` has
+the same `add` / `search` interface and gives exact answers. Also: `add_many(ids, vectors, threads)`,
+`search_many(queries, k, ef, threads)`, `quantize()` with `set_rerank(R)`, `drop_float_vectors()`, `remove(id)`.
 
-**How these were measured:** AMD Ryzen 7 7435HS (8 cores, 16 MB L3), 24 GB RAM, Windows 11 (Balanced power plan,
-mains power), GCC 14.2 (MinGW-w64) `-O3 -DNDEBUG`, no `-march` flags, no SIMD. One search thread, **pinned to one
-logical CPU**. 3 separate process runs per configuration, interleaved across configurations, by
-`python scripts/run_results.py`. Each run: one warm-up pass, then the median of **101 timed passes** for HNSW (~1 s
-per row; 10 ms passes proved too short to time) and of 5 (SIFT-small) or 3 (200k) for brute force. The timer
-covers searches only. Recall@10 against exact ground truth (SIFT's official file; ours for the 200k set, computed
-in float64). CPU load at run starts: 6–28% for the SIFT-small rows, 4–22% for the 200k rows. Ranges are min–max
-across the 3 runs; on 200k one run in three is consistently ~18–20% faster or slower at everything, its build
-included (a whole-process effect, unexplained, reported rather than dropped). Full tables, method and the
-day-by-day measurements: [docs/results.md](docs/results.md); ADR 0017.
+Python (built in WSL2 by `scripts/setup_wsl.sh`):
+
+```python
+import numpy as np, vsearch                      # build/ on sys.path (scripts/setup_wsl.sh builds it)
+
+index = vsearch.Index(dim=128, metric="l2", m=16, ef_construction=200)
+index.add(np.arange(len(base)), base)            # base: float32, C-contiguous, shape (n, 128)
+ids, distances = index.search(queries, k=10, ef=40)  # int64 / float32, shape (nq, 10), closest first
+index.remove(np.array([3, 7]))                   # deleted ids are never returned again
+index.save("sift.vsh")                           # the C++ format: vsearch_bench --load-index reads it too
+index = vsearch.Index.load("sift.vsh")           # vsearch.FormatError (a ValueError) for a bad file
+```
+
+Inputs must be float32 and C-contiguous, or `ValueError` says how to fix them; a batch is checked whole before
+anything is added; results are padded with id −1 / distance inf when the index has fewer than k vectors. The Python
+answers are tested bit-for-bit equal to the C++ index's ([ADR 0019](docs/decisions/0019-python-api-contract.md)).
+Inputs are read in place (no copy, tested by comparing addresses) and results are new numpy-owned arrays. `add` and
+`search` release the GIL, so other Python threads keep running; a reader-writer lock takes its place (searches run
+in parallel, an add runs alone, and a waiting add goes ahead of searches that arrive after it).
+`python/vsearch_tools.py` reads and writes `.fvecs` / `.ivecs` and computes `recall_at_k` as the C++ bench does.
+
+## Against hnswlib and FAISS: profiling and prefetching
+
+`bash bench/profile_search.sh` (Linux / WSL2, perf; no root) measures counters per query and samples with call
+stacks on SIFT-1M at efSearch 80, one thread ([ADR 0027](docs/decisions/0027-profiling-search.md); results with a
+flamegraph in [docs/results](docs/results/profile-sift1m-20261223)).
+
+- **Before:** IPC 0.46, 9,709 cache lines from RAM per query; the distance function took 67% of search time, ~3/4 of
+  it on the instruction after each vector's first load (skid): waiting for the vector, not computing.
+- **So search now prefetches** ([ADR 0028](docs/decisions/0028-prefetching.md)): the new neighbours of an expanded node
+  are collected first and all their vectors requested (8 cache lines each) before any distance. Answers are
+  bit-identical. **SIFT-1M 1.31–1.42× faster** at the same recall; **IPC 0.75, 3,184 lines from RAM** (−67%).
+- **Against hnswlib and FAISS now** (one thread, equal recall): hnswlib is **1.02–1.07×** and FAISS **1.00–1.08×**
+  faster (was 1.30–1.45× and 1.43–1.51×); p99 latency at ef 80 is the lowest of the three (471 µs).
+
+![Recall vs QPS on SIFT-1M, one search thread, with prefetching](docs/compare-sift1m-1thread-prefetch.png)
+
+The comparison: the same data, M 16, efConstruction 200, the same efSearch sweep and k, the same threads for every
+library, one batch call per pass from Python, warm-up first, each library in its own process, 3 interleaved runs
+([ADR 0026](docs/decisions/0026-sift1m-comparison.md); configs `bench/compare_sift1m.json`,
+`bench/compare_sift1m_16threads.json`; equal recall by `python bench/compare.py --equal-recall FOLDER`). Every library
+builds on 16 threads. Raw outputs: [one thread](docs/results/compare-sift1m-1thread-prefetch),
+[16 threads](docs/results/compare-sift1m-16threads-prefetch). The same comparison before prefetching, and on
+SIFT-small before the AVX2 kernels: [docs/history.md](docs/history.md).
+
+### Why vsearch is (and isn't) behind hnswlib and FAISS
+
+Measured with the same counters on all three libraries, each searching its own saved SIFT-1M index on one thread
+([ADR 0029](docs/decisions/0029-why-behind-hnswlib.md); `python bench/profile_libraries.py`):
+
+| per query, efSearch 80 | vsearch | hnswlib | FAISS |
+|---|---:|---:|---:|
+| instructions | **502k** | 351k | 293k |
+| cache lines waited for from RAM | **3,197** | 8,292 | 8,703 |
+| IPC | **0.73** | 0.52 | 0.44 |
+| cycles | 690k | 679k | 667k |
+
+- **One thread, 2–7% behind hnswlib and 0–8% behind FAISS at equal recall:** vsearch executes **43–71% more
+  instructions** per query, and waits on RAM **2.6× less** (whole-vector prefetching); the two nearly cancel.
+- **16 threads, at equal recall: 2–4% *ahead* of hnswlib, 18–23% behind FAISS** (chart:
+  [docs/compare-sift1m-16threads-prefetch.png](docs/compare-sift1m-16threads-prefetch.png)). With two threads per core,
+  the core hides memory waits itself, so instruction count matters more: FAISS executes the fewest.
+- **Where the extra instructions are** (sampled): a kernel-dispatch check and a wrapper on every distance call, a heap
+  comparator and a neighbour-list lookup that aren't inlined. Fixing those is the next experiment, not yet a result.
 
 ## Distance kernels: where the speed comes from
 
@@ -89,10 +189,13 @@ but the AVX2 step itself is larger (1.52× vs 1.43×); why is a hypothesis so fa
 interleaved A/B run; the SIFT-1M table below is a separate session, so its QPS differs slightly.) Data and method:
 [docs/results/kernels-20261220](docs/results/kernels-20261220); [ADR 0023](docs/decisions/0023-avx2-distance-kernels.md).
 
-## SIFT-1M
+## SIFT-1M in detail (20 Dec, before prefetching)
 
-The full SIFT-1M (1,000,000 × 128, 10,000 queries), M 16, efConstruction 200, AVX2 kernel, one thread, measured by
-the method above: 3 separate runs, pinned, interleaved, each building its own index (CPU load 0–10%).
+> Measured with the AVX2 kernels, before prefetching (ADR 0028), which made search 1.31–1.42× faster at the same
+> recall. Recall and distance counts don't change with prefetching.
+
+The full SIFT-1M (1,000,000 × 128, 10,000 queries), M 16, efConstruction 200, AVX2 kernel, one thread, on Windows
+(GCC 14.2): 3 separate runs, pinned, interleaved, each building its own index (CPU load 0–10%).
 
 | efSearch | recall@10 | QPS, median (min–max) | µs / query | distances / query | vs brute force |
 |---:|---:|---:|---:|---:|---:|
@@ -116,7 +219,8 @@ the method above: 3 separate runs, pinned, interleaved, each building its own in
 
 `index.search_many(queries, k, ef, threads)` searches a block of queries on several threads; each answer equals
 `search` exactly. Searches only read the index; each borrows its own visited table from a small pool. SIFT-1M,
-same saved index, 3 interleaved runs per thread count (unpinned; identical recall and distances for every count):
+same saved index, 3 interleaved runs per thread count (unpinned; identical recall and distances for every count;
+before prefetching):
 
 | threads | ef 40 (recall 0.927) | ef 80 (0.974) | ef 200 (0.996) |
 |---:|---:|---:|---:|
@@ -161,220 +265,7 @@ efConstruction 200, 3 builds per thread count, interleaved:
 - Raw outputs: [docs/results/build-threads-20261220](docs/results/build-threads-20261220); reproduce with
   `python scripts/build_scaling.py`; [ADR 0025](docs/decisions/0025-parallel-build.md).
 
-## Against hnswlib and FAISS on SIFT-1M (before prefetching)
-
-> Measured before prefetching (ADR 0028): with it, the one-thread gap is 1.02–1.07× (see the profiling section).
-
-The same data, M 16, efConstruction 200, the same efSearch sweep and k, the same threads for every library, one
-batch call per pass from Python, warm-up first, each library in its own process, 3 interleaved runs
-([ADR 0026](docs/decisions/0026-sift1m-comparison.md); configs `bench/compare_sift1m*.json`). Every library builds on
-16 threads; search on one thread (pinned) and on 16.
-
-![Recall vs QPS on SIFT-1M, one search thread: vsearch, hnswlib and FAISS](docs/compare-sift1m-1thread.png)
-
-At equal recall (log QPS interpolated between sweep points; `python bench/compare.py --equal-recall FOLDER`):
-
-| recall@10 | vsearch QPS, 1 thread | hnswlib / vsearch | FAISS / vsearch | vsearch QPS, 16 threads | hnswlib / vsearch | FAISS / vsearch |
-|---:|---:|---:|---:|---:|---:|---:|
-| 0.90 | 5,039 | 1.30× | 1.43× | 39,960 | 1.17× | 1.35× |
-| 0.95 | 3,241 | 1.33× | 1.48× | 26,117 | 1.15× | 1.40× |
-| 0.97 | 2,537 | 1.39× | 1.45× | 20,697 | 1.14× | 1.37× |
-| 0.99 | 1,458 | 1.45× | 1.51× | 12,255 | 1.14× | 1.39× |
-
-- **hnswlib is 1.3–1.45× faster on one thread, 1.15× on 16; FAISS 1.45–1.5× and 1.4×.** Before our AVX2 kernels
-  hnswlib was ~3× faster (SIFT-small, below). The rest of the gap is per-query cost: hnswlib keeps a node's vector
-  and links together and prefetches the next neighbours; we do neither (not measured yet: the next experiment).
-- Latency, one thread, ef 80 (recall 0.974): p50 / p99 **428 / 719 µs**; hnswlib 309 / 707; FAISS 332 / 660.
-- Build on 16 threads: vsearch 105 s, hnswlib 90 s, FAISS 100 s.
-- The 16-thread plot: [docs/compare-sift1m-16threads.png](docs/compare-sift1m-16threads.png); raw outputs:
-  [docs/results/compare-sift1m-1thread](docs/results/compare-sift1m-1thread),
-  [-16threads](docs/results/compare-sift1m-16threads).
-
-## Against hnswlib on SIFT-small (before the AVX2 kernels)
-
-[hnswlib](https://github.com/nmslib/hnswlib) is the reference HNSW implementation, by the paper's first author.
-> **Measured before our AVX2 kernels** (ours had no SIMD then; the AVX part of the gap was hnswlib's alone). Kept
-> as history; the SIFT-1M comparison above is current. Re-run with the kernels at gate B6
-> ([results](docs/results/compare-siftsmall-avx2)): hnswlib's lead is now 1.19–1.42× at equal recall (was ~3×), and
-> hnswlib without `-march=native` is level with us (1.00–1.21×).
-
-Both libraries were built and searched with the same data and settings and timed the same way
-([ADR 0020](docs/decisions/0020-fair-comparison-with-hnswlib.md)):
-
-![Recall vs QPS: vsearch and hnswlib on SIFT-small](docs/compare-siftsmall.png)
-
-**Setup.** SIFT-small (10,000 × 128, 100 queries), k = 10, M = 16, efConstruction = 200, efSearch 10–160, one
-thread each, the same batch call from Python (all queries per call), only queries timed after a warm-up pass, each
-point timed over ≥ 1 s, 5 runs in separate processes with the order rotating. AMD Ryzen 7 7435HS, WSL2 Ubuntu 26.04,
-g++ 15.2, Python 3.14, hnswlib 0.8.0. Medians; bars and ranges are min–max over the 5 runs. Data:
-[docs/results/compare-siftsmall](docs/results/compare-siftsmall).
-
-| efSearch | recall@10 vsearch / hnswlib | QPS vsearch | QPS hnswlib | hnswlib ÷ vsearch |
-|---:|---|---:|---:|---:|
-| 10 | 0.937 / 0.932 | 23,511 (22,287–23,867) | 77,673 (74,933–78,889) | 3.3× |
-| 20 | 0.980 / 0.981 | 15,439 (14,870–15,614) | 45,533 (44,578–46,121) | 2.9× |
-| 40 | 0.996 / 0.996 | 9,194 (9,017–9,263) | 26,676 (25,348–26,854) | 2.9× |
-| 160 | 1.000 / 1.000 | 3,053 (2,990–3,218) | 8,868 (8,276–9,038) | 2.9× |
-
-Build: 3.4 s (vsearch) vs 1.5 s (hnswlib).
-
-**Reading.** At equal recall hnswlib answers about 3× as many queries per second (2.75–3.3× at efSearch 10 and 40
-across the seven measurement sets taken that day). Recall per efSearch is the same within 0.005, as expected from the same algorithm with
-different random levels.
-
-**What the gap is made of: one part measured, the rest not yet.** hnswlib's default build uses `-march=native`,
-which turns on its AVX distance code; ours is compiled without it (0 AVX instructions in the module). Rebuilt with
-`HNSWLIB_NO_NATIVE=1` (verified: 0 AVX instructions, against 446), hnswlib is 1.2–1.3× slower, so **AVX accounts for
-about 1.25× of the 3×**. hnswlib without AVX is still **2.3–2.5× faster** than vsearch. Candidates for that remainder,
-none measured yet: its SSE distance code (still on: every x86-64 CPU has SSE; ours was a scalar loop then), its
-memory layout (each node's vector and links in one block), and prefetching. Our AVX2 kernels (ADR 0023) since
-addressed the first; the comparison is to be re-run (gate B6).
-
-**Limits of this result.** One small dataset (10k vectors, 128 dims); a virtual machine: single runs vary 10–30%
-in WSL2 whether pinned or not, and absolute QPS moved up to ~15% between sessions on the same day, while medians of
-5 interleaved runs repeated within about 5%. Compare ratios inside one session, not numbers across sessions or
-with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nonative.sh`, then
-`python bench/compare.py` and `python bench/plot.py bench/results/<run>`.
-
-## Profiling and prefetching: where search time goes
-
-`bash bench/profile_search.sh` (Linux / WSL2, perf; no root) measures counters per query and samples with call
-stacks on SIFT-1M at efSearch 80, one thread ([ADR 0027](docs/decisions/0027-profiling-search.md); results with a
-flamegraph in [docs/results](docs/results/profile-sift1m-20261223)).
-
-- **Before:** IPC 0.46, 9,709 cache lines from RAM per query; the distance function took 67% of search time, ~3/4 of
-  it on the instruction after each vector's first load (skid): waiting for the vector, not computing.
-- **So search now prefetches** ([ADR 0028](docs/decisions/0028-prefetching.md)): the new neighbours of an expanded node
-  are collected first and all their vectors requested (8 cache lines each) before any distance. Answers are
-  bit-identical. **SIFT-1M 1.31–1.42× faster** at the same recall; **IPC 0.75, 3,184 lines from RAM** (−67%).
-- **Against hnswlib and FAISS now** (one thread, equal recall): hnswlib is **1.02–1.07×** and FAISS **1.00–1.08×**
-  faster (was 1.30–1.45× and 1.43–1.51×); p99 latency at ef 80 is the lowest of the three (471 µs).
-
-![Recall vs QPS on SIFT-1M, one search thread, with prefetching](docs/compare-sift1m-1thread-prefetch.png)
-
-### Why vsearch is (and isn't) behind hnswlib and FAISS
-
-Measured with the same counters on all three libraries, each searching its own saved SIFT-1M index on one thread
-([ADR 0029](docs/decisions/0029-why-behind-hnswlib.md); `python bench/profile_libraries.py`):
-
-| per query, efSearch 80 | vsearch | hnswlib | FAISS |
-|---|---:|---:|---:|
-| instructions | **502k** | 351k | 293k |
-| cache lines waited for from RAM | **3,197** | 8,292 | 8,703 |
-| IPC | **0.73** | 0.52 | 0.44 |
-| cycles | 690k | 679k | 667k |
-
-- **One thread, 2–7% behind hnswlib and 0–8% behind FAISS at equal recall:** vsearch executes **43–71% more
-  instructions** per query, and waits on RAM **2.6× less** (whole-vector prefetching); the two nearly cancel.
-- **16 threads, at equal recall: 2–4% *ahead* of hnswlib, 18–23% behind FAISS** (chart:
-  [docs/compare-sift1m-16threads-prefetch.png](docs/compare-sift1m-16threads-prefetch.png)). With two threads per core,
-  the core hides memory waits itself, so instruction count matters more: FAISS executes the fewest.
-- **Where the extra instructions are** (sampled): a kernel-dispatch check and a wrapper on every distance call, a heap
-  comparator and a neighbour-list lookup that aren't inlined. Fixing those is the next experiment, not yet a result.
-
-## Known limits
-
-- **Nothing larger than SIFT-1M.**
-  `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
-- **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none); the
-  results tables above the "Distance kernels" section predate the kernels.
-- **hnswlib and FAISS are still slightly faster on one thread:** 2–7% / 0–8% at equal recall on SIFT-1M; on 16
-  threads vsearch is 2–4% ahead of hnswlib and 18–23% behind FAISS. The cause is instruction count (ADR 0029).
-- **One laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to ~25% on 200k; and absolute QPS
-  drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts are the robust numbers.
-- **No deletes, and no search during inserts.** Searches run concurrently, and `add_many` builds in parallel, but
-  not both at once (the Python module enforces it with a reader-writer lock; it has no `add_many` yet).
-- **Inner product** leaves short vectors poorly linked (measured: 58 of 1,500 unreachable); prefer cosine.
-  **Duplicates:** ≥ 2M identical vectors form a closed island (dedupe on insert).
-- **Loading reads the whole file into memory** (peak ≈ 2× the file); memory-mapping is the next step at scale.
-
-## How it's checked
-
-- **Brute force is the referee:** with efSearch ≥ n the graph search must equal it exactly (tested); SIFT-small's
-  official ground truth is reproduced (same distance at all 10,000 ranks; the 18 differing ids are exact ties).
-- **Invariant checker** (`HnswIndex::check()`, 8 rules plus reachability) after every build in the tests and inside
-  every load; the bench refuses to report numbers from a graph that fails it.
-- **Planted bugs** for every feature: break the code on purpose, confirm a test fails, restore. Survivors became
-  new tests (recorded in the ADRs).
-- **Recall floor** (`tests/test_recall_floor.cpp`), on all three compilers: generated clustered data (4,000 × 32,
-  bit-identical on every toolchain, checksum-tested), recall@10 at efSearch 10 / 24 / 40 must stay above the
-  measured value minus a margin of about twice the spread healthy graphs show (ADR 0021). It catches efSearch
-  ignored, links trimmed, efConstruction ignored and simple selection in place of the heuristic.
-- **Sanitizers and three compilers** in CI; warnings are errors. ThreadSanitizer runs the whole suite, including
-  tests where 8 threads search one index and must get the single-threaded answers. A fifth CI job builds the Python module and runs
-  pytest on Linux (the SIFT-small tests skip there, as in the C++ jobs; they run in WSL).
-
-## Usage
-
-From [`examples/quickstart.cpp`](examples/quickstart.cpp), which CI compiles and runs as a test:
-
-```cpp
-#include "vsearch/hnsw_index.hpp"
-
-vsearch::HnswIndex index(/*dim=*/kDim, vsearch::Metric::kL2, {.m = 16, .ef_construction = 200});
-for (vsearch::VectorId id = 0; id < 1000; ++id) index.add(id, random_vector());
-auto hits = index.search(query, /*k=*/10, /*ef=*/40);  // closest first: hits[i].id, hits[i].distance
-
-index.save(path);                              // writes a .tmp file, then renames it over the target
-auto loaded = vsearch::HnswIndex::load(path);  // throws vsearch::FormatError on a damaged file
-```
-
-Smaller `distance` is always closer: squared L2, the negated inner product, or 1 − cosine. `BruteForceIndex` has
-the same `add` / `search` interface and gives exact answers.
-
-## Reproduce
-
-```sh
-./scripts/download_siftsmall.sh                 # SIFT-small (5 MB) into data/, verified by SHA-256
-python scripts/make_clustered.py                # 200k clustered set with exact truth (needs numpy)
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
-python scripts/run_results.py                   # every results row, 3 runs each (~10 min; --skip-200k: ~1 min)
-```
-
-Single runs: `./build/vsearch_bench --index hnsw --ef 10,20,40` (it prints its compiler and build type first, and
-warns if the build isn't optimised). `--save-index FILE` / `--load-index FILE` skip rebuilding; `--m 8,16,32 --efc
-100,200` sweeps parameters; `--index nsw` and `--selection simple` give the earlier designs for comparison.
-
-## Build and test
-
-```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-```
-
-With sanitizers (GCC/Clang): add `-DVSEARCH_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug`. Tests that need SIFT-small are
-skipped when `data/` is absent (as in CI).
-
-**Python side** runs in WSL2 Ubuntu ([ADR 0018](docs/decisions/0018-python-side-in-wsl2.md)): inside WSL,
-`bash scripts/setup_wsl.sh` installs the build packages, clones into `~/vector-search-engine`, creates `.venv` from
-the pinned `python/requirements.txt`, builds the C++ library and the Python module, and runs every C++ and Python
-test. It exits non-zero if any step fails.
-
-```python
-import numpy as np, vsearch                      # build/ on sys.path (scripts/setup_wsl.sh builds it)
-
-index = vsearch.Index(dim=128, metric="l2", m=16, ef_construction=200)
-index.add(np.arange(len(base)), base)            # base: float32, C-contiguous, shape (n, 128)
-ids, distances = index.search(queries, k=10, ef=40)  # int64 / float32, shape (nq, 10), closest first
-index.save("sift.vsh")                           # the C++ format: vsearch_bench --load-index reads it too
-index = vsearch.Index.load("sift.vsh")           # vsearch.FormatError (a ValueError) for a bad file
-```
-
-`python/vsearch_tools.py` reads and writes `.fvecs` / `.ivecs` and computes `recall_at_k` as the C++ bench does.
-On SIFT-small, Python's recall@10 equals the bench's, the answers are equal per query, and the saved files are
-byte-identical.
-
-Inputs must be float32 and C-contiguous, or `ValueError` says how to fix them; a batch is checked whole before
-anything is added; results are padded with id −1 / distance inf when the index has fewer than k vectors. The Python
-answers are tested bit-for-bit equal to the C++ index's ([ADR 0019](docs/decisions/0019-python-api-contract.md)).
-
-Inputs are read in place (no copy, tested by comparing addresses) and results are new numpy-owned arrays. `add` and
-`search` release the GIL, so other Python threads keep running; a reader-writer lock takes its place (searches run
-in parallel, an add runs alone, and a waiting add goes ahead of searches that arrive after it).
-`bash scripts/test_python_asan.sh` runs the Python tests against a module built with AddressSanitizer and UBSan.
-
-## int8 scalar quantization (round 2, in progress)
+## int8 scalar quantization
 
 Each value stored in one byte instead of four: per dimension, 255 equal steps over the training range
 ([ADR 0030](docs/decisions/0030-round-2-scalar-quantization.md)). First measured alone, by brute force
@@ -421,37 +312,107 @@ one thread, recall against the truth recomputed over the vectors left:
 | recall@10 at ef 80 (before: 0.9740) | 0.9775 | 0.9838 |
 | QPS ÷ before, at equal recall 0.93–0.99 | 0.87–0.94× | 0.84–0.89× |
 
-Memory isn't reclaimed, and `save` refuses while anything is deleted (format v1 has no deletion marks).
+Recall rises at the same efSearch because the search runs until it holds efSearch *live* results: more work. So the
+cost is compared at equal recall. Memory isn't reclaimed, and `save` refuses while anything is deleted (format v1
+has no deletion marks).
+
+## How it's checked
+
+- **Brute force is the referee:** with efSearch ≥ n the graph search must equal it exactly (tested); SIFT-small's
+  official ground truth is reproduced (same distance at all 10,000 ranks; the 18 differing ids are exact ties).
+- **Invariant checker** (`HnswIndex::check()`, 8 rules plus reachability) after every build in the tests and inside
+  every load; the bench refuses to report numbers from a graph that fails it.
+- **Planted bugs** for every feature: break the code on purpose, confirm a test fails, restore. Survivors became
+  new tests (recorded in the ADRs).
+- **Recall floor** (`tests/test_recall_floor.cpp`), on all three compilers: generated clustered data (4,000 × 32,
+  bit-identical on every toolchain, checksum-tested), recall@10 at efSearch 10 / 24 / 40 must stay above the
+  measured value minus a margin of about twice the spread healthy graphs show (ADR 0021). It catches efSearch
+  ignored, links trimmed, efConstruction ignored and simple selection in place of the heuristic.
+- **CI on every push** (warnings are errors): GCC; Clang with ASan + UBSan; Clang with ThreadSanitizer, including
+  tests where 8 threads search one index and must get the single-threaded answers; MSVC; each of those also forced
+  to the scalar kernel. A Python job builds the module and runs pytest on Linux (the SIFT-small tests skip there,
+  as in the C++ jobs; they run in WSL). A last job checks formatting and the docs.
+- **The docs are checked like code** (`python scripts/check_docs.py`, in CI): every relative link and repository
+  path in the Markdown exists, and the ADRs are numbered without gaps and all listed below
+  ([ADR 0034](docs/decisions/0034-docs-checked-like-code.md)).
+- **Every gate re-run from fresh clones** of this repository on Windows and WSL2, with only committed scripts;
+  numbers that didn't reproduce are reported next to the originals (the retrospectives).
+
+## Known limits
+
+- **Nothing larger than SIFT-1M, and one laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to
+  ~25% on 200k; absolute QPS drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts
+  are the robust numbers.
+- **hnswlib and FAISS are still slightly faster on one thread:** 2–7% / 0–8% at equal recall on SIFT-1M; on 16
+  threads vsearch is 2–4% ahead of hnswlib and 18–23% behind FAISS. The cause is instruction count (ADR 0029).
+- **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none).
+- `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
+- **No search during inserts.** Searches run concurrently, and `add_many` builds in parallel, but not both at once
+  (the Python module enforces it with a reader-writer lock; it has no `add_many` yet).
+- **Deletes are tombstones:** memory isn't reclaimed (rebuild to compact), and an index with deletions can't be
+  saved. **int8 codes aren't saved** either (quantize again after loading); a codes-only index is search-only. Both
+  wait for a format v2.
+- **Inner product** leaves short vectors poorly linked (measured: 58 of 1,500 unreachable); prefer cosine.
+  **Duplicates:** ≥ 2M identical vectors form a closed island (dedupe on insert).
+- **Loading reads the whole file into memory** (peak ≈ 2× the file); memory-mapping is the next step at scale.
+
+## Build, test and reproduce
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+With sanitizers (GCC/Clang): add `-DVSEARCH_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug`. Tests that need SIFT-small are
+skipped when `data/` is absent (as in CI).
+
+**Python side** runs in WSL2 Ubuntu ([ADR 0018](docs/decisions/0018-python-side-in-wsl2.md)): inside WSL,
+`bash scripts/setup_wsl.sh` installs the build packages, clones into `~/vector-search-engine`, creates `.venv` from
+the pinned `python/requirements.txt`, builds the C++ library and the Python module, and runs every C++ and Python
+test. It exits non-zero if any step fails. `bash scripts/test_python_asan.sh` runs the Python tests against a module
+built with AddressSanitizer and UBSan.
+
+```sh
+./scripts/download_siftsmall.sh                 # SIFT-small (5 MB) into data/, verified by SHA-256
+bash scripts/download_sift1m.sh                 # SIFT-1M: a 168 MB download, 577 MB unpacked
+python scripts/make_clustered.py                # 200k clustered set with exact truth (needs numpy)
+python scripts/run_results.py                   # the first results table (docs/history.md), 3 runs each
+```
+
+Single runs: `./build/vsearch_bench --index hnsw --ef 10,20,40` (it prints its compiler and build type first, and
+warns if the build isn't optimised). `--save-index FILE` / `--load-index FILE` skip rebuilding; `--m 8,16,32 --efc
+100,200` sweeps parameters; `--index nsw` and `--selection simple` give the earlier designs for comparison;
+`--quantize --rerank R`, `--drop-floats` and `--build-threads N` as above. Each results section names its script;
+the comparison with hnswlib and FAISS needs `bash bench/install_hnswlib_nonative.sh` once in WSL.
 
 ## Design decisions
 
-Each big choice has a short record in [`docs/decisions/`](docs/decisions/): exact search as ground truth (0002),
-how recall and speed are measured (0004), beam search (0005), HNSW insert and search (0008, 0009), the visited
-table (0010), the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the
-design summary and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the
-Python side in WSL2 (0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
-comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028),
-why vsearch is behind hnswlib and FAISS (0029), round 2: int8 scalar quantization (0030),
-searching the graph on codes (0031), codes only and where int8 pays (0032), tombstone deletes (0033).
+Each big choice has a short record in [`docs/decisions/`](docs/decisions/); a later change is noted at the top of the
+record it amends. C++20, CMake and GoogleTest (0001), exact search as ground truth (0002), a strict .vecs loader
+and a pinned dataset (0003), how recall and speed are measured (0004), beam search (0005), the flat NSW graph
+(0006), random levels and the layered graph (0007), HNSW insert and search (0008, 0009), the visited table (0010),
+the selection heuristic (0011), the invariant checker (0012), metrics and edge cases (0013), the design summary
+and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting results (0017), the Python side in WSL2
+(0018), the Python API (0019), the comparison with hnswlib (0020), the recall floor and Python CI (0021), SIFT-1M
+data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
+comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028), why vsearch is
+behind hnswlib and FAISS (0029), round 2: int8 scalar quantization (0030), searching the graph on codes (0031),
+codes only and where int8 pays (0032), tombstone deletes (0033), the docs checked like code (0034).
 
 ## Structure
 
 | Path | What it holds |
 |---|---|
 | `include/vsearch/` | Public headers |
-| `src/` | Implementation |
+| `src/` | Implementation (the AVX2 kernels alone in `src/distance_avx2.cpp`) |
 | `tests/` | GoogleTest tests |
-| `tools/bench.cpp` | The benchmark |
+| `tools/` | `bench.cpp` (the benchmark, `vsearch_bench`) and `reference_search.cpp` (answers the Python tests must equal) |
 | `examples/quickstart.cpp` | The README's usage example, run as a test |
-| `python/` | The Python module (pybind11), `vsearch_tools.py` (fvecs / ivecs, recall@k) and the tests; `tools/reference_search.cpp` gives the C++ answers and files they must equal |
-| `bench/` | `compare.py` (the comparison with hnswlib) and its committed settings, `plot.py`, the no-AVX hnswlib build script |
-| `docs/results/` | Raw results behind the README's comparison: the official run and the WSL2 spread experiment |
-| `scripts/` | Dataset download and generation, the results runner |
+| `python/` | The Python module (pybind11), `vsearch_tools.py` (fvecs / ivecs, recall@k) and the Python tests |
+| `bench/` | The hnswlib and FAISS comparison (`compare.py`, its settings, `plot.py`), perf profiling, the quantization and delete studies |
+| `scripts/` | Datasets (download, generate), WSL setup, the A/B and scaling runners, the docs check |
+| `docs/results/` | Raw outputs behind the numbers in this README |
 | `docs/decisions/` | Design decisions (ADRs) |
-| `docs/results.md` | Full results, method and day-by-day measurements |
-| `docs/retrospective-b-mvp.md` | Gate B-MVP evidence and the retrospective |
-| `docs/retrospective-b4.md` | Gate B4 evidence (fresh clones, Windows and WSL) and the January retrospective |
-| `docs/retrospective-b5.md` | Gate B5 evidence (SIFT-1M, AVX2) and retrospective notes |
-| `docs/retrospective-b6.md` | Gate B6 evidence (the minimum version from fresh clones; hnswlib and FAISS) and retrospective notes |
-| `docs/retrospective-b7.md` | Gate B7 evidence (profiling and prefetching from fresh clones) and retrospective notes |
-| `docs/retrospective-b8.md` | Gate B8 evidence (int8 quantization and deletes from fresh clones) and retrospective notes |
+| `docs/results.md`, `docs/history.md` | Early results with the full method; measurements this README has replaced, with their dates |
+| `docs/retrospective-*.md` | Each gate's evidence from fresh clones, and what was learnt |

@@ -2,6 +2,10 @@
 
 Date: 23 Jan 2027 (done 20 Dec 2026) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): the remaining gap:
+[ADR 0023](0023-avx2-distance-kernels.md) AVX2 kernels, [ADR 0026](0026-sift1m-comparison.md) the SIFT-1M comparison,
+[ADR 0028](0028-prefetching.md) prefetching; [ADR 0029](0029-why-behind-hnswlib.md) explains what is left.
+
 ## Context
 
 A speed claim against another library is only worth what its method is worth. hnswlib is the reference HNSW

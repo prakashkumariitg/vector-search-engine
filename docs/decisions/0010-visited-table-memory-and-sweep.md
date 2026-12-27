@@ -3,6 +3,9 @@
 Date: 23 Dec 2026 (done 14 Dec) · Status: accepted; **per-list link allocation is superseded by ADR 0015** (flat
 slots). The visited table stands; its 1.8× speed-up was re-measured at Gate B-MVP: 1.95× pinned.
 
+**Later changes** (the decision below is kept as it was made): [ADR 0024](0024-concurrent-search.md) replaced search's
+`thread_local` table with a pool (`thread_local` crashed MinGW builds when threads exited).
+
 ## Context
 
 Day 9 left an open question: an HNSW search spent ~350 ns per distance computation, brute force ~125 ns.

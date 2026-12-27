@@ -2,6 +2,9 @@
 
 Date: February session 2, toward gate B5 (done 20 Dec 2026) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0031](0031-quantized-graph-search.md) added
+int8-code kernels in the same summation order (and `src/scalar_quantizer.cpp` joined the `-ffp-contract=off` files).
+
 ## Context
 
 Gate B5 asks for an AVX2 distance with a scalar fallback and a run-time CPU check, tested equal to scalar. The old

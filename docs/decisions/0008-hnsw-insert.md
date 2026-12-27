@@ -2,6 +2,10 @@
 
 Date: 21 Dec 2026 (done 14 Dec) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0011](0011-heuristic-neighbour-selection.md)
+replaced simple selection with the paper's heuristic; [ADR 0015](0015-flat-link-layout.md) stores links in flat
+arrays; [ADR 0025](0025-parallel-build.md) added parallel insertion (`add_many`).
+
 ## Context
 
 The pieces exist: `search_layer` (Day 4), link-and-trim (Day 5), random levels and `LayeredGraph` (Day 6).

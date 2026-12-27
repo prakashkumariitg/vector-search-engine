@@ -2,6 +2,11 @@
 
 Date: 17 Dec 2026 (done 14 Dec) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0010](0010-visited-table-memory-and-sweep.md)
+replaced the hash set with the visited table; [ADR 0028](0028-prefetching.md) added prefetching: the new neighbours'
+vectors are requested before any distance; [ADR 0033](0033-tombstone-deletes.md) added an accept filter for deletes:
+rejected nodes are walked but not returned, and the search stops early only with ef accepted results.
+
 ## Context
 
 Every graph index here (flat NSW now, each HNSW layer later, insertion and search alike) needs the same routine:

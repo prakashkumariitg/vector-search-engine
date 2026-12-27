@@ -2,6 +2,10 @@
 
 Date: February session 6, toward gate B6 (done 20 Dec 2026) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0028](0028-prefetching.md) ran the next
+experiment, prefetching: the one-thread gap went from 1.30–1.45× to 1.02–1.07×; [ADR 0029](0029-why-behind-hnswlib.md)
+explains the rest (instruction count).
+
 ## Context
 
 Gate B6 asks for a fair SIFT-1M benchmark against hnswlib and FAISS IndexHNSWFlat: the same threads, the same

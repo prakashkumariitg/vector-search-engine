@@ -2,6 +2,9 @@
 
 Date: 25 Dec 2026 (done 16 Dec) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): rule 8 got its test on Day 16
+(`SaveLoadRejects.DuplicateIdFailsRule8`); [ADR 0033](0033-tombstone-deletes.md) rewrote rule 8 to allow tombstones.
+
 ## Context
 
 Each HNSW test file carried its own hand-rolled structure check. Two upcoming changes can break the graph's rules

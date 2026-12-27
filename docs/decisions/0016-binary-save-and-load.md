@@ -2,6 +2,11 @@
 
 Date: 29 Dec 2026 (done 16 Dec) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0031](0031-quantized-graph-search.md) int8 codes
+aren't saved (quantize again after loading); [ADR 0032](0032-codes-only-and-where-int8-pays.md) `save` throws once the
+float vectors are dropped; [ADR 0033](0033-tombstone-deletes.md) `save` throws while any vector is deleted (format v1
+has no deletion marks).
+
 ## Context
 
 Building the 200k index takes 138 s, and SIFT-1M will take far longer. A usable index must survive a restart. The

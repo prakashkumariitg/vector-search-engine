@@ -2,6 +2,10 @@
 
 Date: 9 Jan 2027 (done 19 Dec 2026) · Status: accepted
 
+**Later changes** (the decision below is kept as it was made): [ADR 0024](0024-concurrent-search.md) the
+`thread_local` visited table is now a pool; [ADR 0030](0030-round-2-scalar-quantization.md) added
+`vsearch.ScalarQuantizer`; [ADR 0033](0033-tombstone-deletes.md) added `Index.remove`.
+
 ## Context
 
 `vsearch.Index` (pybind11, built in WSL per ADR 0018) wraps `HnswIndex`. The Python API has to decide what it
