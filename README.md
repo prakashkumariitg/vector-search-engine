@@ -16,13 +16,20 @@ kernels, concurrent search, parallel build, int8 quantization and deletes; measu
 | **Scaling** (8 cores, 16 threads) | Search 8.0× on 16 threads; build 7.8× (SIFT-1M in 83 s) |
 | **int8 quantization** | Re-ranking 20 keeps float32 recall: 1.33–1.52× faster on 16 threads; codes only: index 673 → 307 MiB |
 | **Deletes** (tombstones) | 0 deleted ids ever returned; 6–13% slower at equal recall with 10% deleted |
-| **Checked by** | 179 C++ and 115 Python tests; CI on GCC, Clang (ASan + UBSan, TSan) and MSVC, each also on the scalar kernel; planted bugs for every feature; every gate re-run from fresh clones |
+| **Checked by** | 179 C++ and 120 Python tests; CI on GCC, Clang (ASan + UBSan, TSan) and MSVC, each also on the scalar kernel; planted bugs for every feature; every gate re-run from fresh clones |
 
 One laptop: AMD Ryzen 7 7435HS (8 cores, 16 MB L3), 24 GB; the comparison runs in WSL2 Ubuntu from Python, one
 batch call per pass. Ratios measured within one interleaved run are the robust numbers; absolute QPS drifts ±20%
 between sessions. Gates passed, each with its evidence from fresh clones: [B-MVP](docs/retrospective-b-mvp.md),
 [B4](docs/retrospective-b4.md), [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md),
 [B7](docs/retrospective-b7.md), [B8](docs/retrospective-b8.md). Next: B-final (every number re-run from a clean clone).
+
+## Demo
+
+`python examples/demo.py` (SIFT-small; about 4 seconds) builds an index on one thread and on all of them, searches
+at four efSearch values against exact answers, shows int8 codes 4× smaller, deletes every query's nearest
+neighbour and 10% more, and saves, loads and rejects a damaged file. Every line it prints is a claim it checks: it
+exits 1 if one fails, and CI runs it on generated data. The script for the 2-minute video: [docs/demo.md](docs/demo.md).
 
 ## Architecture
 
@@ -111,7 +118,7 @@ Python (built in WSL2 by `scripts/setup_wsl.sh`):
 import numpy as np, vsearch                      # build/ on sys.path (scripts/setup_wsl.sh builds it)
 
 index = vsearch.Index(dim=128, metric="l2", m=16, ef_construction=200)
-index.add(np.arange(len(base)), base)            # base: float32, C-contiguous, shape (n, 128)
+index.add(np.arange(len(base)), base, num_threads=0)  # base: float32 (n, 128); 0: all hardware threads
 ids, distances = index.search(queries, k=10, ef=40)  # int64 / float32, shape (nq, 10), closest first
 index.remove(np.array([3, 7]))                   # deleted ids are never returned again
 index.save("sift.vsh")                           # the C++ format: vsearch_bench --load-index reads it too
@@ -348,7 +355,7 @@ has no deletion marks).
 - **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none).
 - `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
 - **No search during inserts.** Searches run concurrently, and `add_many` builds in parallel, but not both at once
-  (the Python module enforces it with a reader-writer lock; it has no `add_many` yet).
+  (the Python module enforces it with a reader-writer lock; its `add(..., num_threads=N)` is `add_many`).
 - **Deletes are tombstones:** memory isn't reclaimed (rebuild to compact), and an index with deletions can't be
   saved. **int8 codes aren't saved** either (quantize again after loading); a codes-only index is search-only. Both
   wait for a format v2.
@@ -408,7 +415,7 @@ codes only and where int8 pays (0032), tombstone deletes (0033), the docs checke
 | `src/` | Implementation (the AVX2 kernels alone in `src/distance_avx2.cpp`) |
 | `tests/` | GoogleTest tests |
 | `tools/` | `bench.cpp` (the benchmark, `vsearch_bench`) and `reference_search.cpp` (answers the Python tests must equal) |
-| `examples/quickstart.cpp` | The README's usage example, run as a test |
+| `examples/` | `quickstart.cpp` (the README's usage example) and `demo.py` (the video's tour), both run as tests |
 | `python/` | The Python module (pybind11), `vsearch_tools.py` (fvecs / ivecs, recall@k) and the Python tests |
 | `bench/` | The hnswlib and FAISS comparison (`compare.py`, its settings, `plot.py`), perf profiling, the quantization and delete studies |
 | `scripts/` | Datasets (download, generate), WSL setup, the A/B and scaling runners, the docs check |
@@ -416,3 +423,4 @@ codes only and where int8 pays (0032), tombstone deletes (0033), the docs checke
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md`, `docs/history.md` | Early results with the full method; measurements this README has replaced, with their dates |
 | `docs/retrospective-*.md` | Each gate's evidence from fresh clones, and what was learnt |
+| `docs/demo.md` | The 2-minute demo video's script |

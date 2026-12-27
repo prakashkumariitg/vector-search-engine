@@ -55,7 +55,9 @@ present.
   comparison; int8 "in progress"; a caveat about tables "above the Distance kernels section" that had moved; "a
   fifth CI job" with six; a structure table describing `docs/results/` as two runs, `bench/` as the comparison only
   and `scripts/` as downloads and one runner; two limits run into one bullet; a stray sentence in the status block;
-  the SIFT-1M and concurrent-search sections showing QPS from before prefetching without saying so.
+  the SIFT-1M and concurrent-search sections showing QPS from before prefetching without saying so. **A tenth was
+  found in B-final session 3**, checking every claim against the code for the CV bullets: Known limits said the
+  Python module "has no `add_many` yet", but `Index.add(..., num_threads=N)` has called it since February session 5.
 - ADRs needing a "Later changes" line: 5–8 → **12**. Every feature after the minimum version touched the search
   path or the file format, and each of those has an older ADR.
 

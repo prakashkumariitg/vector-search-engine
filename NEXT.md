@@ -39,10 +39,14 @@
 - **B-final session 2 (27 Dec): README, architecture diagram, ADRs.** ADR 0034: `scripts/check_docs.py` in CI
   (links, repository paths, ADR numbering and the README list; 11 tests, 11 plants caught; git-ignored files count as missing; a file that doesn't exist yet is written as plain text, not code); the README current first
   with the headline numbers and a Mermaid architecture diagram; replaced measurements in `docs/history.md`; "Later
-  changes" notes in 12 amended ADRs. 179 C++ and 115 Python tests.
+  changes" notes in 12 amended ADRs. 179 C++ and 115 Python tests (at the time).
+- **B-final session 3 (27 Dec): demo and CV bullets.** `examples/demo.py` (SIFT-small, ~4 s; checks every claim it
+  prints; 5 tests, 7 plants caught plus 1 equivalent mutant); `docs/demo.md` (the 2-minute video script); CV bullets
+  in the OneDrive project-B folder (not in this repository). A tenth stale README statement fixed (Python's
+  `add(num_threads=N)` is `add_many`). 179 C++ and 120 Python tests.
 - **Next: B-final session 1, every number re-run from a clean clone** (needs a quiet machine for ~3 hours): one
-  reproduce-everything script (to write: scripts/reproduce_all.sh) from a fresh clone; then session 3: the demo script
-  and a demo program, CV bullets, the gate (its retrospective, PLAN.md B-final).
+  reproduce-everything script (to write: scripts/reproduce_all.sh); then the gate: its retrospective, the README,
+  demo script and CV bullets updated with any changed number, PLAN.md B-final. The video is recorded by the user.
 - **WSL:** `cd ~/vector-search-engine && bash scripts/setup_wsl.sh`; comparison: `bash bench/install_hnswlib_nonative.sh`
   once. From Windows: `wsl.exe -d Ubuntu --exec bash FILE`. Commit before running in WSL; re-run
   `scripts/test_python_asan.sh` whenever Python tests are added.
