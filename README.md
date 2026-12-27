@@ -16,7 +16,7 @@ kernels, concurrent search, parallel build, int8 quantization and deletes; measu
 | **Scaling** (8 cores, 16 threads) | Search 8.0× on 16 threads; build 7.8× (SIFT-1M in 83 s) |
 | **int8 quantization** | Re-ranking 20 keeps float32 recall: 1.33–1.52× faster on 16 threads; codes only: index 673 → 307 MiB |
 | **Deletes** (tombstones) | 0 deleted ids ever returned; 6–13% slower at equal recall with 10% deleted |
-| **Checked by** | 179 C++ and 114 Python tests; CI on GCC, Clang (ASan + UBSan, TSan) and MSVC, each also on the scalar kernel; planted bugs for every feature; every gate re-run from fresh clones |
+| **Checked by** | 179 C++ and 115 Python tests; CI on GCC, Clang (ASan + UBSan, TSan) and MSVC, each also on the scalar kernel; planted bugs for every feature; every gate re-run from fresh clones |
 
 One laptop: AMD Ryzen 7 7435HS (8 cores, 16 MB L3), 24 GB; the comparison runs in WSL2 Ubuntu from Python, one
 batch call per pass. Ratios measured within one interleaved run are the robust numbers; absolute QPS drifts ±20%

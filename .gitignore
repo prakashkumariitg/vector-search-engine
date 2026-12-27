@@ -1,5 +1,6 @@
 build/
-build-*/
+# Build folders at the top only: "build-*/" alone also matched docs/results/build-threads-20261220 (ADR 0034).
+/build-*/
 out/
 .cache/
 compile_commands.json

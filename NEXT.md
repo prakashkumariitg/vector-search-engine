@@ -37,9 +37,9 @@
   deleted ids returned; equal-recall delete cost 0.88–0.91×; 16-thread re-rank 20 1.33–1.43×; TSan and `-march=x86-64-v3`
   179 / 179. The 100k one-thread ratio varied (1.08–1.25×); README reports both.
 - **B-final session 2 (27 Dec): README, architecture diagram, ADRs.** ADR 0034: `scripts/check_docs.py` in CI
-  (links, repository paths, ADR numbering and the README list; 10 tests, 10 plants caught; a file that doesn't exist yet is written as plain text, not code); the README current first
+  (links, repository paths, ADR numbering and the README list; 11 tests, 11 plants caught; git-ignored files count as missing; a file that doesn't exist yet is written as plain text, not code); the README current first
   with the headline numbers and a Mermaid architecture diagram; replaced measurements in `docs/history.md`; "Later
-  changes" notes in 12 amended ADRs. 179 C++ and 114 Python tests.
+  changes" notes in 12 amended ADRs. 179 C++ and 115 Python tests.
 - **Next: B-final session 1, every number re-run from a clean clone** (needs a quiet machine for ~3 hours): one
   reproduce-everything script (to write: scripts/reproduce_all.sh) from a fresh clone; then session 3: the demo script
   and a demo program, CV bullets, the gate (its retrospective, PLAN.md B-final).

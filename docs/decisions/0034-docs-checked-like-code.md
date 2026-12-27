@@ -14,7 +14,8 @@ pointer forward. Nothing would have caught any of this: links and paths rot sile
 ## Decision
 
 - **`scripts/check_docs.py`, run in CI on every push** (the formatting job): every relative link or image in the
-  Markdown resolves; every repository path written in code (`bench/delete_study.py`, or a command in a code block)
+  Markdown resolves, **to a file git would commit** (tracked, or untracked but not ignored: a git-ignored file
+  exists only on the machine that made it); every repository path written in code (`bench/delete_study.py`, or a command in a code block)
   exists, except git-ignored local output (`data/`, `build*/`, `bench/results/`) and placeholders (`<run>`, `*`,
   `{a,b}`); the ADRs are numbered 0001… with no gap or repeat, each titled with its own number and with a Status
   line; every ADR number appears in the README. Output is `FILE:LINE: message`, exit 1 on any problem.
@@ -31,16 +32,21 @@ pointer forward. Nothing would have caught any of this: links and paths rot sile
 
 ## Tests and planted bugs
 
-`python/tests/test_check_docs.py`: 9 tests on a small generated repository (a correct one passes; a broken link and
+`python/tests/test_check_docs.py`: 10 tests on a small generated repository (a correct one passes; a broken link and
 a missing path are reported with their line, in prose, code spans and code blocks; a link whose text wraps is
-checked; links resolve from their own folder; an ADR gap, a wrong title number and an ADR missing from the README are reported) and one that the real
-repository passes. Nine planted bugs in the checker, all caught: code fences not skipped, `#fragment` kept, links
+checked; links resolve from their own folder; an ADR gap, a wrong title number and an ADR missing from the README are reported; in a git repository a git-ignored file counts as missing) and one
+that the real repository passes. Eleven planted bugs in the checker, all caught: code fences not skipped, `#fragment` kept, links
 resolved from the root, placeholders not skipped, gaps not checked, title numbers not compared, code blocks
-ignored, line numbers from 0, the README list not checked.
+ignored, line numbers from 0, the README list not checked, a wrapped link's text, git-ignored files counted as
+present.
 
 ## Predictions (written in the lesson) vs results
 
-- Broken links or paths on the first run: 2–6 → **0 real ones**; the first run's 6 reports were the checker's own
+- Broken links or paths on the first run: 2–6 → **1 real one, found only by CI**: the parallel-build results
+  (`docs/results/build-threads-20261220`), linked from the README and ADR 0025 since 20 Dec, **had never been
+  committed**: `.gitignore`'s `build-*/` (meant for `build-tsan/` and the like) matched that folder too. It existed
+  on this laptop, so the local run passed. Fixed: the pattern is anchored (`/build-*/`), the results are committed,
+  and the checker now asks git what a clone would contain. Locally, the first run's reports were 0 real ones; the first run's 6 reports were the checker's own
   mistakes (placeholders such as `compare_sift1m*.json`, and git-ignored output), fixed before the tests were
   written. What it did find: 4 ADRs missing from the README. And a gap in the checker itself, found while reading its
   output: a link whose text wrapped onto a second line wasn't checked (the pattern needed the `[` on the same line).

@@ -1,6 +1,10 @@
 """scripts/check_docs.py: broken links, missing paths, ADR numbering and the README list (ADR 0034)."""
 
+import shutil
+import subprocess
 import sys
+
+import pytest
 
 from conftest import REPO
 
@@ -73,6 +77,22 @@ def test_an_adr_missing_from_the_readme_is_reported(tmp_path):
     readme = root / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace("0001, 0002", "0001"), encoding="utf-8")
     assert check_docs.check(root) == ["README.md: ADR 0002 isn't mentioned (add it to the design decisions)"]
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_in_a_git_repository_a_git_ignored_file_counts_as_missing(tmp_path):
+    # Gate B-final session 2: ".gitignore: build-*/" also matched docs/results/build-threads-20261220, so a link to it
+    # worked on the machine that wrote it and was broken in every clone.
+    root = make_repo(tmp_path, readme_extra="[raw](docs/results/build-threads/run.txt), `docs/results/kept.txt`\n")
+    (root / "docs" / "results" / "build-threads").mkdir(parents=True)
+    (root / "docs" / "results" / "build-threads" / "run.txt").write_text("", encoding="utf-8")
+    (root / "docs" / "results" / "kept.txt").write_text("", encoding="utf-8")
+    assert check_docs.check(root) == []  # not a repository yet: what's on disk counts
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / ".gitignore").write_text("build-*/\n", encoding="utf-8")
+    assert check_docs.check(root) == ["README.md:11: broken link: docs/results/build-threads/run.txt"]
+    (root / ".gitignore").write_text("/build-*/\n", encoding="utf-8")
+    assert check_docs.check(root) == []
 
 
 def test_the_repository_docs_pass():

@@ -1,0 +1,22 @@
+$ build\vsearch_bench --data data/sift/sift --index hnsw --m 16 --efc 200 --ef 40,80,200 --repeats 1 --threads 8 --build-threads 4
+# CPU load before: 0.0
+env       GCC 14.2.0; NDEBUG, optimised; 64-bit; 16 logical CPUs usable by this process; searches run on 8 threads; distance kernel avx2 (best here: avx2)
+dataset   data/sift/sift: 1000000 base x 128 dims, 10000 queries, truth top-100
+
+index     HNSW (heuristic), m=16 caps 16/32 efConstruction=200 seed=42, build 190.976 s on 4 threads, layers 1000000 62256 3862 236 20
+check     all 8 rules hold; unreachable from the entry point, per layer: L0 7 L1 5 L2 0 L3 0 L4 0
+memory    673.19 MiB = 706 B/node: vectors 512, links 145 (22.0 links/node), bookkeeping 8, ids 40; 4 heap blocks for links
+search    k=10, 1 timed passes per row, median pass
+efSearch   recall@k        QPS     us/query     dist/query
+      40     0.9269      30423         32.9          861.7
+      80     0.9742      16838         59.4         1457.1
+     200     0.9956       7714        129.6         3045.6
+latency   ef 40: p50 162.6 us, p99 300.8 us, max 746.2 us (each query timed alone, one thread)
+latency   ef 80: p50 297.6 us, p99 542.1 us, max 2181.6 us (each query timed alone, one thread)
+latency   ef 200: p50 718.3 us, p99 1503.9 us, max 2827.7 us (each query timed alone, one thread)
+
+summary   fastest efSearch reaching recall@10 >= 0.95, per (M, efConstruction)
+   M    efC   build s      MiB   B/node     ef    recall      QPS     dist/q
+  16    200    190.98   673.19      706     80    0.9742    16838     1457.1
+
+process   peak memory 1259.1 MiB (whole process, dataset included)
