@@ -10,19 +10,23 @@ kernels, concurrent search, parallel build, int8 quantization and deletes; measu
 
 | | |
 |---|---|
-| **Search, SIFT-1M** (1M × 128, recall@10 0.974 at efSearch 80) | **3,631 QPS on one thread, 24,255 on 16**; p99 471 µs on one thread |
-| **Against hnswlib and FAISS** (same data, parameters and threads; at equal recall) | One thread: hnswlib 2–7% and FAISS 0–8% faster. 16 threads: **2–4% ahead of hnswlib**, FAISS 18–23% ahead |
+| **Search, SIFT-1M** (1M × 128, recall@10 0.974 at efSearch 80) | **3,541 QPS on one thread, 23,760 on 16**; p99 483 µs on one thread |
+| **Against hnswlib and FAISS** (same data, parameters and threads; at equal recall) | One thread: **level with hnswlib** (within 7% either way over two runs), FAISS up to 8% faster. 16 threads: **2–4% ahead of hnswlib** in both runs, FAISS 12–23% ahead |
 | **What closed the gap** | From ~3× behind hnswlib: AVX2 kernels, then prefetching found with `perf` (1.31–1.42×; cache lines from RAM −67%) |
-| **Scaling** (8 cores, 16 threads) | Search 8.0× on 16 threads; build 7.8× (SIFT-1M in 83 s) |
-| **int8 quantization** | Re-ranking 20 keeps float32 recall: 1.33–1.52× faster on 16 threads; codes only: index 673 → 307 MiB |
-| **Deletes** (tombstones) | 0 deleted ids ever returned; 6–13% slower at equal recall with 10% deleted |
-| **Checked by** | 179 C++ and 120 Python tests; CI on GCC, Clang (ASan + UBSan, TSan) and MSVC, each also on the scalar kernel; planted bugs for every feature; every gate re-run from fresh clones |
+| **Scaling** (8 cores, 16 threads) | Search 6.7× on 16 threads (prefetching left SMT less to hide); build 8.1× (SIFT-1M in 93 s) |
+| **int8 quantization** | Re-ranking 20 keeps float32 recall: 1.33–1.52× faster on 16 threads; codes only: index 674 → 308 MiB |
+| **Deletes** (tombstones) | 0 deleted ids ever returned; 6–14% slower at equal recall with 10% deleted |
+| **Checked by** | 179 C++ and 120 Python tests; CI on GCC, Clang (ASan + UBSan, TSan) and MSVC, each also on the scalar kernel; planted bugs for every feature; every gate re-run from fresh clones, and every benchmark here by one script |
 
 One laptop: AMD Ryzen 7 7435HS (8 cores, 16 MB L3), 24 GB; the comparison runs in WSL2 Ubuntu from Python, one
 batch call per pass. Ratios measured within one interleaved run are the robust numbers; absolute QPS drifts ±20%
-between sessions. Gates passed, each with its evidence from fresh clones: [B-MVP](docs/retrospective-b-mvp.md),
-[B4](docs/retrospective-b4.md), [B5](docs/retrospective-b5.md), [B6](docs/retrospective-b6.md),
-[B7](docs/retrospective-b7.md), [B8](docs/retrospective-b8.md). Next: B-final (every number re-run from a clean clone).
+between sessions. **Every benchmark in this README was re-run on 28 Dec from a fresh clone by one script**
+(`scripts/reproduce_all.sh`, in WSL2; raw outputs in [docs/results/reproduce-20261228](docs/results/reproduce-20261228));
+where a number moved, both runs are shown, and the few one-off numbers not re-run are dated here and listed in the
+B-final retrospective. Gates passed, each with its evidence from fresh clones:
+[B-MVP](docs/retrospective-b-mvp.md), [B4](docs/retrospective-b4.md), [B5](docs/retrospective-b5.md),
+[B6](docs/retrospective-b6.md), [B7](docs/retrospective-b7.md), [B8](docs/retrospective-b8.md),
+[B-final](docs/retrospective-b-final.md).
 
 ## Demo
 
@@ -143,9 +147,13 @@ flamegraph in [docs/results](docs/results/profile-sift1m-20261223)).
   it on the instruction after each vector's first load (skid): waiting for the vector, not computing.
 - **So search now prefetches** ([ADR 0028](docs/decisions/0028-prefetching.md)): the new neighbours of an expanded node
   are collected first and all their vectors requested (8 cache lines each) before any distance. Answers are
-  bit-identical. **SIFT-1M 1.31–1.42× faster** at the same recall; **IPC 0.75, 3,184 lines from RAM** (−67%).
-- **Against hnswlib and FAISS now** (one thread, equal recall): hnswlib is **1.02–1.07×** and FAISS **1.00–1.08×**
-  faster (was 1.30–1.45× and 1.43–1.51×); p99 latency at ef 80 is the lowest of the three (471 µs).
+  bit-identical. **SIFT-1M 1.31–1.42× faster** at the same recall; **IPC 0.75, 3,184 lines from RAM** (−67%). The
+  B-final re-run: 1.33–1.39×; IPC 0.76, 3,185 lines.
+- **Against hnswlib and FAISS now** (one thread, equal recall): on 23 Dec hnswlib was **1.02–1.07×** and FAISS
+  **1.00–1.08×** faster (before prefetching: 1.30–1.45× and 1.43–1.51×). In the B-final re-run, hnswlib **0.96–1.01×**
+  and FAISS **0.97–1.05×**: vsearch's QPS reproduced within 2.5%, hnswlib's fell 6–10% with the same binary, byte for
+  byte. So vsearch is **level with hnswlib, within 7% either way**. Its p99 latency at ef 80 is the lowest of the
+  three in both runs (471 and 483 µs).
 
 ![Recall vs QPS on SIFT-1M, one search thread, with prefetching](docs/compare-sift1m-1thread-prefetch.png)
 
@@ -154,7 +162,8 @@ library, one batch call per pass from Python, warm-up first, each library in its
 ([ADR 0026](docs/decisions/0026-sift1m-comparison.md); configs `bench/compare_sift1m.json`,
 `bench/compare_sift1m_16threads.json`; equal recall by `python bench/compare.py --equal-recall FOLDER`). Every library
 builds on 16 threads. Raw outputs: [one thread](docs/results/compare-sift1m-1thread-prefetch),
-[16 threads](docs/results/compare-sift1m-16threads-prefetch). The same comparison before prefetching, and on
+[16 threads](docs/results/compare-sift1m-16threads-prefetch); the B-final re-run in
+[docs/results/reproduce-20261228](docs/results/reproduce-20261228). The same comparison before prefetching, and on
 SIFT-small before the AVX2 kernels: [docs/history.md](docs/history.md).
 
 ### Why vsearch is (and isn't) behind hnswlib and FAISS
@@ -162,16 +171,18 @@ SIFT-small before the AVX2 kernels: [docs/history.md](docs/history.md).
 Measured with the same counters on all three libraries, each searching its own saved SIFT-1M index on one thread
 ([ADR 0029](docs/decisions/0029-why-behind-hnswlib.md); `python bench/profile_libraries.py`):
 
-| per query, efSearch 80 | vsearch | hnswlib | FAISS |
+| per query, efSearch 80 (28 Dec) | vsearch | hnswlib | FAISS |
 |---|---:|---:|---:|
-| instructions | **502k** | 351k | 293k |
-| cache lines waited for from RAM | **3,197** | 8,292 | 8,703 |
-| IPC | **0.73** | 0.52 | 0.44 |
-| cycles | 690k | 679k | 667k |
+| instructions | **507k** | 351k | 293k |
+| cache lines waited for from RAM | **3,187** | 8,245 | 8,787 |
+| IPC | **0.75** | 0.54 | 0.44 |
+| cycles | 675k | 656k | 670k |
 
-- **One thread, 2–7% behind hnswlib and 0–8% behind FAISS at equal recall:** vsearch executes **43–71% more
-  instructions** per query, and waits on RAM **2.6× less** (whole-vector prefetching); the two nearly cancel.
-- **16 threads, at equal recall: 2–4% *ahead* of hnswlib, 18–23% behind FAISS** (chart:
+- **One thread, level with hnswlib (within 7% either way over two runs) and up to 8% behind FAISS at equal
+  recall:** vsearch executes **44–73% more instructions** per query, and waits on RAM **2.6–2.8× less** (whole-vector
+  prefetching); the two nearly cancel. (hnswlib's and FAISS's counts reproduced to 0.01%; vsearch's rose 1% since 23
+  Dec, from the int8 and delete checks added to search.)
+- **16 threads, at equal recall: 2–4% *ahead* of hnswlib, 12–23% behind FAISS** (chart:
   [docs/compare-sift1m-16threads-prefetch.png](docs/compare-sift1m-16threads-prefetch.png)). With two threads per core,
   the core hides memory waits itself, so instruction count matters more: FAISS executes the fewest.
 - **Where the extra instructions are** (sampled): a kernel-dispatch check and a wrapper on every distance call, a heap
@@ -185,91 +196,99 @@ results (tested on 3,612 cases; CI runs the whole suite under each). Only one so
 the same binary runs on any x86-64 CPU. Three kernels timed the same way (pinned, interleaved, 3 runs; identical
 recall and distance counts):
 
-| | old loop (1 accumulator) | 32-lane scalar | AVX2 | AVX2 ÷ old |
-|---|---:|---:|---:|---:|
-| SIFT-small brute force (QPS) | 849 | 2,171 | 4,741 | **5.6×** |
-| SIFT-small HNSW, ef 20, recall 0.980 (QPS) | 18,190 | 32,557 | 46,414 | **2.55×** |
-| SIFT-1M HNSW, ef 80, recall 0.974 (QPS) | 1,937 | 2,321 | 3,532 | **1.82×** |
+| QPS, WSL2 (28 Dec) | old loop (1 accumulator) | 32-lane scalar | AVX2 | AVX2 ÷ old | the same on Windows (20 Dec) |
+|---|---:|---:|---:|---:|---:|
+| SIFT-small brute force | 867 | 2,216 | 4,485 | **5.2×** | 5.6× |
+| SIFT-small HNSW, ef 20, recall 0.980 | 17,512 | 28,352 | 40,003 | **2.3×** | 2.55× |
+| SIFT-1M HNSW, ef 80, recall 0.974 | 1,623 | 1,892 | 2,628 | **1.6×** | 1.82× |
 
-About half the SIFT-small gain is independent accumulators, not AVX2. At 1M the total is smaller (cache misses),
-but the AVX2 step itself is larger (1.52× vs 1.43×); why is a hypothesis so far. (These ratios come from one
-interleaved A/B run; the SIFT-1M table below is a separate session, so its QPS differs slightly.) Data and method:
-[docs/results/kernels-20261220](docs/results/kernels-20261220); [ADR 0023](docs/decisions/0023-avx2-distance-kernels.md).
+About half the SIFT-small gain is independent accumulators, not AVX2 (scalar ÷ old is 2.56× on brute force on both
+platforms). At 1M the total is smaller: cache misses. The variants with the new kernels run with prefetching off
+(`--prefetch 0`), as the old code had none; otherwise prefetching's 1.3–1.4× would be counted as the kernels'.
+**The two platforms differ:** the same code is 16–26% slower on SIFT-1M in WSL2 than on Windows (MinGW GCC 14.2), and
+the AVX2 step there is smaller (1.36–1.44× at 1M against 1.51–1.57×). So the Windows run's larger AVX2 step at 1M than on
+SIFT-small (1.52× vs 1.43×), an open question since 20 Dec, didn't reproduce in WSL2 (1.36–1.44× vs 1.41–1.42×). Data
+and method: [docs/results/kernels-20261220](docs/results/kernels-20261220) (Windows),
+[docs/results/reproduce-20261228](docs/results/reproduce-20261228) (WSL2); [ADR 0023](docs/decisions/0023-avx2-distance-kernels.md).
 
-## SIFT-1M in detail (20 Dec, before prefetching)
+## SIFT-1M in detail
 
-> Measured with the AVX2 kernels, before prefetching (ADR 0028), which made search 1.31–1.42× faster at the same
-> recall. Recall and distance counts don't change with prefetching.
-
-The full SIFT-1M (1,000,000 × 128, 10,000 queries), M 16, efConstruction 200, AVX2 kernel, one thread, on Windows
-(GCC 14.2): 3 separate runs, pinned, interleaved, each building its own index (CPU load 0–10%).
+The full SIFT-1M (1,000,000 × 128, 10,000 queries), M 16, efConstruction 200, AVX2 kernel, prefetching, one thread,
+in WSL2 (GCC 15.2), 28 Dec: 3 separate runs, pinned, interleaved, each building its own index (CPU load 6–10%).
 
 | efSearch | recall@10 | QPS, median (min–max) | µs / query | distances / query | vs brute force |
 |---:|---:|---:|---:|---:|---:|
-| 20 | 0.838 | 10,598 (10,345–10,828) | 94 | 544 | 350× |
-| 40 | 0.927 | 6,273 (6,210–6,481) | 159 | 862 | 207× |
-| 80 | **0.974** | **3,511** (3,486–3,518) | 285 | 1,457 | **116×** |
-| 120 | 0.988 | 2,475 (2,463–2,508) | 404 | 2,014 | 82× |
-| 200 | 0.996 | 1,583 (1,581–1,585) | 632 | 3,046 | 52× |
+| 20 | 0.838 | 10,320 (10,312–10,355) | 97 | 544 | 356× |
+| 40 | 0.927 | 6,350 (6,340–6,358) | 158 | 862 | 219× |
+| 80 | **0.974** | **3,659** (3,640–3,673) | 273 | 1,457 | **126×** |
+| 120 | 0.988 | 2,598 (2,594–2,612) | 385 | 2,014 | 90× |
+| 200 | 0.996 | 1,665 (1,664–1,671) | 601 | 3,046 | 57× |
 
-- **Build 576 s** (575.6–578.0), single thread. **Memory: 706 B per vector** in the index (512 of it the vector);
-  the process peaks at 1.25 GB with the dataset loaded. Saved index 588 MiB, loaded in 2.5 s with identical
-  answers.
-- Brute force (same run): 30.3 QPS, timed on the first 1,000 queries (a pass of all 10,000 takes ~5 minutes).
-- A distance costs 33 ns in brute force's sequential scan but 195 ns in HNSW's random walk through 512 MB: 686×
-  fewer distances buy 116×.
+- **Recall and distances per query are identical to the first run** (20 Dec, on Windows with GCC 14.2, before
+  prefetching): the same graph, built by another compiler on another OS. QPS is only 1.04× that run's at ef 80
+  (3,511): prefetching's 1.3–1.4× is largely offset by WSL2 being slower than Windows at random memory access (see
+  "Distance kernels").
+- **Build 745 s** (737–745), single thread (576 s on Windows). **Memory: 707 B per vector** in the index (512 of it
+  the vector); the process peaks at 1.25 GB with the dataset loaded. Saved index 588 MiB, loaded in 3.9 s with
+  identical answers.
+- Brute force (same run): 29.0 QPS, timed on the first 1,000 queries (a pass of all 10,000 takes ~6 minutes).
+- A distance costs 34 ns in brute force's sequential scan but 188 ns in HNSW's random walk through 512 MB: 686×
+  fewer distances buy 126×.
 - Data checked against the official ground truth on sampled queries (`tests/test_sift1m.cpp`); get it with
-  `bash scripts/download_sift1m.sh`. Raw outputs: [docs/results/sift1m-20261220](docs/results/sift1m-20261220);
+  `bash scripts/download_sift1m.sh`. Raw outputs: [docs/results/reproduce-20261228](docs/results/reproduce-20261228)
+  (`sift1m-detail/`); the 20 Dec run in [docs/history.md](docs/history.md);
   [ADR 0022](docs/decisions/0022-sift1m-data-and-first-build.md).
 
 ## Concurrent search
 
 `index.search_many(queries, k, ef, threads)` searches a block of queries on several threads; each answer equals
 `search` exactly. Searches only read the index; each borrows its own visited table from a small pool. SIFT-1M,
-same saved index, 3 interleaved runs per thread count (unpinned; identical recall and distances for every count;
-before prefetching):
+same saved index, 3 interleaved runs per thread count (unpinned; identical recall and distances for every count),
+28 Dec in WSL2, with prefetching:
 
 | threads | ef 40 (recall 0.927) | ef 80 (0.974) | ef 200 (0.996) |
 |---:|---:|---:|---:|
-| 1 | 5,243 QPS | 2,882 QPS | 1,296 QPS |
-| 4 | 3.20× | 3.23× | 3.26× |
-| 8 (one per core) | 5.26× | 5.43× | 5.45× |
-| 16 (two per core, SMT) | **7.71×** (40,425 QPS) | **7.95×** (22,902 QPS) | **8.00×** (10,371 QPS) |
+| 1 | 6,315 QPS | 3,599 QPS | 1,659 QPS |
+| 4 | 3.30× | 3.28× | 3.28× |
+| 8 (one per core) | 4.95× | 4.94× | 4.80× |
+| 16 (two per core, SMT) | **6.73×** (42,502 QPS) | **6.67×** (24,002 QPS) | **6.52×** (10,817 QPS) |
 
-- Below linear on 8 cores and +46–48% from SMT: threads spend much of their time waiting on random memory reads,
-  which a core's second thread fills (not bandwidth: ~17 GB/s at 16 threads, ef 80). Clock speed falling as more
-  cores work is a likely part; not measured.
-- Latency on one thread, each query timed alone, ef 80: **p50 341 µs, p99 653 µs**.
+- Below linear on 8 cores, and **+35–36% from SMT**. Before prefetching (20 Dec, on Windows) 16 threads gave 7.7–8.0×
+  and SMT +46–48%: a thread that prefetches waits less on memory, so the core's second thread has less waiting to
+  fill. Throughput on 16 threads still rose (22,902 → 24,002 QPS at ef 80); the old table is in
+  [docs/history.md](docs/history.md). Clock speed falling as more cores work is a likely part; not measured.
+- Latency on one thread, each query timed alone, ef 80: **p50 276 µs, p99 424 µs**.
 - The pool replaced a `thread_local` table, which crashed MinGW builds when threads exited (reproduced in 20 lines
   without this project's code); it costs nothing measurable (−0.5%, inside the noise).
 - ThreadSanitizer runs the whole suite in CI. A planted lost-update race passed the answer checks 7 times in 10;
   TSan reported it every time.
-- Raw outputs: [docs/results/threads-20261220](docs/results/threads-20261220); reproduce with
+- Raw outputs: [docs/results/reproduce-20261228](docs/results/reproduce-20261228) (`threads/`); reproduce with
   `python scripts/thread_scaling.py --load-index FILE`; [ADR 0024](docs/decisions/0024-concurrent-search.md).
-  The 1-thread numbers here are lower than the pinned SIFT-1M table above: unpinned, another session (both
-  binaries measured 3,1xx QPS pinned today against 3,511 then).
 
 ## Parallel build
 
 `index.add_many(ids, vectors, threads)` adds a batch: one thread allocates every node first (so nothing moves while
 threads run), then N threads link them, with a lock per link list (striped: 65,536 mutexes) taken one at a time,
 and a lock for the entry point. With one thread the index is byte-identical to calling `add` in order. SIFT-1M, M 16,
-efConstruction 200, 3 builds per thread count, interleaved:
+efConstruction 200, 3 builds per thread count, interleaved, 28 Dec in WSL2:
 
 | build threads | build time | speed-up | recall@10 at ef 80 | unreachable nodes |
 |---:|---:|---:|---:|---:|
-| 1 | 650 s | 1.00× | 0.9744 | 3 |
-| 4 | 191 s | 3.41× | 0.9742 | 12–16 |
-| 8 (one per core) | 125 s | 5.19× | 0.9741–0.9742 | 23–25 |
-| 16 (SMT) | **83 s** | **7.79×** | 0.9740–0.9741 | 35–43 |
+| 1 | 751 s | 1.00× | 0.9744 | 3 |
+| 4 | 225 s | 3.34× | 0.9742 | 13–19 |
+| 8 (one per core) | 133 s | 5.63× | 0.9741–0.9743 | 24–32 |
+| 16 (SMT) | **93 s** | **8.10×** | 0.9740–0.9741 | 40–49 |
 
 - Parallel builds differ run to run (linking order depends on timing), so the checks are the invariant checker,
   recall close to the one-thread build, and ThreadSanitizer. The quality cost is small and measured: −0.0004
-  recall at 16 threads; unreachable nodes 0.004% (the checker reports them; serial builds have a few too).
-- The locks cost **+8%** on one thread (pinned A/B on SIFT-small).
+  recall at 16 threads; unreachable nodes 0.005% (the checker reports them; serial builds have a few too).
+- On Windows (20 Dec) the same builds took 650 s and 83 s (7.79×): WSL2 is slower at the random memory access a build
+  does, more so on one thread, so its speed-up is higher (the old table: [docs/history.md](docs/history.md)).
+- The locks cost **+8%** on one thread (pinned A/B on SIFT-small, 20 Dec; not re-run: it needs the code from before
+  the parallel build).
 - Planted bugs: three races (TSan caught all; the tests alone caught two of them only 1 time in 5) and two logic
   bugs, duplicate and self links (caught by the checker on a crowded-graph stress test; TSan can't see them).
-- Raw outputs: [docs/results/build-threads-20261220](docs/results/build-threads-20261220); reproduce with
+- Raw outputs: [docs/results/reproduce-20261228](docs/results/reproduce-20261228) (`build-threads/`); reproduce with
   `python scripts/build_scaling.py`; [ADR 0025](docs/decisions/0025-parallel-build.md).
 
 ## int8 scalar quantization
@@ -291,20 +310,23 @@ between the 10th and 11th neighbours is often smaller than the rounding. Re-rank
 
 | | float32 | codes only | codes, re-rank 20 |
 |---|---:|---:|---:|
-| recall@10 | 0.9740 | 0.9658 | **0.9740** |
-| QPS ÷ float32 (ef 40 / 80 / 200) | 1 | 1.02 / 1.03 / 1.00× | 0.98 / 0.97 / 0.97× |
+| recall@10 | 0.9740 | 0.9657 | **0.9739** |
+| QPS ÷ float32 (ef 40 / 80 / 200), 28 Dec | 1 | 1.07 / 1.11 / 1.07× | 1.00 / 1.06 / 1.04× |
 
-Re-ranking 20 gives float32 recall exactly. But on one thread on SIFT-1M, **no speed-up**: neither the floats
-(512 MB) nor the codes (128 MB) fit in the 16 MB L3. Where it pays ([ADR 0032](docs/decisions/0032-codes-only-and-where-int8-pays.md),
+Re-ranking 20 gives float32 recall (to within 0.0006 at every ef). But on one thread on SIFT-1M, **little or no
+speed-up**: re-ranking measured 0.97–1.06× over four runs (0.97–0.98× when first measured, 23 Dec), codes only
+1.00–1.11×. Neither the floats (512 MB) nor the codes (128 MB) fit in the 16 MB L3. Where it pays ([ADR 0032](docs/decisions/0032-codes-only-and-where-int8-pays.md),
 `scripts/quantization_ab.py`), QPS ÷ float32 with re-ranking 20, recall equal to float32:
 
 | | codes fit in L3? | re-rank 20 |
 |---|---|---:|
-| clustered 100k, 1 thread (ef 20 / 40 / 100) | yes (12 MB; floats 49 MB don't) | **1.15 / 1.20 / 1.20×** (gate re-run: 1.08 / 1.25 / 1.22×) |
-| SIFT-1M, 1 thread (ef 40 / 80 / 200) | no | 1.00 / 1.02 / 1.01× |
-| SIFT-1M, **16 threads** (ef 40 / 80 / 200) | no, but 16 threads share the memory | **1.38 / 1.42 / 1.52×** (gate re-run: 1.33 / 1.41 / 1.43×) |
+| clustered 100k, 1 thread (ef 20 / 40 / 100) | yes (12 MB; floats 49 MB don't) | **1.14 / 1.15 / 1.17×** (earlier runs: 1.15 / 1.20 / 1.20×, 1.08 / 1.25 / 1.22×) |
+| SIFT-1M, 1 thread (ef 40 / 80 / 200) | no | 1.04 / 1.05 / 1.05× (earlier: 1.00 / 1.02 / 1.01×) |
+| SIFT-1M, **16 threads** (ef 40 / 80 / 200) | no, but 16 threads share the memory | **1.37 / 1.42 / 1.47×** (earlier: 1.38 / 1.42 / 1.52×, 1.33 / 1.41 / 1.43×) |
 
-**Codes only** (`drop_float_vectors()`, `--drop-floats`): SIFT-1M index 673 → **307 MiB**, recall 0.9740 → 0.9658 at
+Measured 28 Dec (B-final); the earlier runs are B8 session 3 and gate B8.
+
+**Codes only** (`drop_float_vectors()`, `--drop-floats`): SIFT-1M index 674 → **308 MiB**, recall 0.9740 → 0.9657 at
 ef 80; search-only (no adds, no re-ranking, no save).
 
 ## Deletes (tombstones)
@@ -316,8 +338,8 @@ one thread, recall against the truth recomputed over the vectors left:
 | | 10% deleted | 30% deleted |
 |---|---:|---:|
 | deleted ids returned (10,000 queries × 7 ef) | 0 | 0 |
-| recall@10 at ef 80 (before: 0.9740) | 0.9775 | 0.9838 |
-| QPS ÷ before, at equal recall 0.93–0.99 | 0.87–0.94× | 0.84–0.89× |
+| recall@10 at ef 80 (before: 0.9740) | 0.9774 | 0.9838 |
+| QPS ÷ before, at equal recall 0.93–0.99 (28 Dec) | 0.86–0.92× (first run 0.87–0.94×) | 0.83–0.89× (0.84–0.89×) |
 
 Recall rises at the same efSearch because the search runs until it holds efSearch *live* results: more work. So the
 cost is compared at equal recall. Memory isn't reclaimed, and `save` refuses while anything is deleted (format v1
@@ -343,15 +365,19 @@ has no deletion marks).
   path in the Markdown exists, and the ADRs are numbered without gaps and all listed below
   ([ADR 0034](docs/decisions/0034-docs-checked-like-code.md)).
 - **Every gate re-run from fresh clones** of this repository on Windows and WSL2, with only committed scripts;
-  numbers that didn't reproduce are reported next to the originals (the retrospectives).
+  numbers that didn't reproduce are reported next to the originals (the retrospectives). At B-final, one script
+  re-ran every benchmark in this README ([ADR 0035](docs/decisions/0035-one-script-reproduces-everything.md)).
 
 ## Known limits
 
 - **Nothing larger than SIFT-1M, and one laptop:** unpinned runs varied ~20%; pinned, 1–7% on SIFT-small, up to
   ~25% on 200k; absolute QPS drifts ±20% between sessions. Speed-ups within one interleaved run and distance counts
   are the robust numbers.
-- **hnswlib and FAISS are still slightly faster on one thread:** 2–7% / 0–8% at equal recall on SIFT-1M; on 16
-  threads vsearch is 2–4% ahead of hnswlib and 18–23% behind FAISS. The cause is instruction count (ADR 0029).
+- **hnswlib and FAISS:** on one thread vsearch is level with hnswlib (within 7% either way over two runs) and up to
+  8% behind FAISS at equal recall on SIFT-1M; on 16 threads it is 2–4% ahead of hnswlib and 12–23% behind FAISS.
+  The cause is instruction count (ADR 0029).
+- **The platform matters:** the same code is 16–26% slower on SIFT-1M in WSL2 than natively on Windows (kernel A/B,
+  prefetching off, 28 Dec). Numbers are compared only within one platform; the current ones are all WSL2.
 - **AVX2 only:** no FMA (left out so both kernels stay bit-identical) and no AVX-512 (this CPU has none).
 - `search_many` starts its threads per call: costly for small batches (100 queries at ef 20: 4 threads gave 1.5×).
 - **No search during inserts.** Searches run concurrently, and `add_many` builds in parallel, but not both at once
@@ -387,6 +413,12 @@ python scripts/make_clustered.py                # 200k clustered set with exact 
 python scripts/run_results.py                   # the first results table (docs/history.md), 3 runs each
 ```
 
+**Every number at once:** inside the WSL clone, `bash scripts/reproduce_all.sh` (about 5 hours on a quiet machine)
+runs each results section's script with the arguments its numbers were made with, plus every test and sanitizer
+build, into `results/reproduce-YYYYMMDD/`; `--list` shows the 21 steps and the section each one feeds. It refuses a
+clone with local changes, checks the data by SHA-256 and the CPU load before every timed step, and can be stopped
+and resumed ([ADR 0035](docs/decisions/0035-one-script-reproduces-everything.md)).
+
 Single runs: `./build/vsearch_bench --index hnsw --ef 10,20,40` (it prints its compiler and build type first, and
 warns if the build isn't optimised). `--save-index FILE` / `--load-index FILE` skip rebuilding; `--m 8,16,32 --efc
 100,200` sweeps parameters; `--index nsw` and `--selection simple` give the earlier designs for comparison;
@@ -405,7 +437,8 @@ and Gate B2 (0014), flat link layout (0015), save / load (0016), reporting resul
 data and the first build (0022), AVX2 kernels (0023), concurrent search (0024), parallel build (0025), the SIFT-1M
 comparison with hnswlib and FAISS (0026), profiling search with perf (0027), prefetching (0028), why vsearch is
 behind hnswlib and FAISS (0029), round 2: int8 scalar quantization (0030), searching the graph on codes (0031),
-codes only and where int8 pays (0032), tombstone deletes (0033), the docs checked like code (0034).
+codes only and where int8 pays (0032), tombstone deletes (0033), the docs checked like code (0034), one script
+reproduces every number (0035).
 
 ## Structure
 
@@ -418,7 +451,7 @@ codes only and where int8 pays (0032), tombstone deletes (0033), the docs checke
 | `examples/` | `quickstart.cpp` (the README's usage example) and `demo.py` (the video's tour), both run as tests |
 | `python/` | The Python module (pybind11), `vsearch_tools.py` (fvecs / ivecs, recall@k) and the Python tests |
 | `bench/` | The hnswlib and FAISS comparison (`compare.py`, its settings, `plot.py`), perf profiling, the quantization and delete studies |
-| `scripts/` | Datasets (download, generate), WSL setup, the A/B and scaling runners, the docs check |
+| `scripts/` | Datasets (download, generate), WSL setup, the A/B and scaling runners, the docs check, `reproduce_all.sh` |
 | `docs/results/` | Raw outputs behind the numbers in this README |
 | `docs/decisions/` | Design decisions (ADRs) |
 | `docs/results.md`, `docs/history.md` | Early results with the full method; measurements this README has replaced, with their dates |

@@ -20,14 +20,14 @@ minutes.
 
 | Time | On screen | Say (about 140 words a minute) |
 |---|---|---|
-| 0:00–0:12 | README, top: the "At a glance" table | "This is vsearch: approximate nearest-neighbour search, written from scratch in C++20 around the HNSW graph. On a million SIFT vectors it's within 2 to 7 percent of hnswlib on one thread, and ahead of it on sixteen." |
+| 0:00–0:12 | README, top: the "At a glance" table | "This is vsearch: approximate nearest-neighbour search, written from scratch in C++20 around the HNSW graph. On a million SIFT vectors it's level with hnswlib on one thread, within 7 percent either way, and ahead of it on sixteen." |
 | 0:12–0:30 | README: the architecture diagram | "Python bindings over a C++ index. The thick path is where search time goes: a beam search over the graph, prefetching vectors before it needs them, and AVX2 distance kernels with a scalar fallback that gives bit-identical answers." |
 | 0:30–0:40 | Terminal: type `python examples/demo.py`, press Enter | "Here it is live, on ten thousand SIFT vectors. Every line this prints, the program checks." |
 | 0:40–0:55 | Steps 1 and 2 of the output | "The build on one thread, then on all sixteen. Recall against exact search rises with efSearch: 0.98 at twenty, 0.996 at forty, in tens of microseconds. All threads give the same answers." |
 | 0:55–1:05 | Step 3 | "int8 codes: four times smaller. Alone they lose about one percent recall; re-ranking twenty candidates with the floats gets it all back." |
 | 1:05–1:20 | Steps 4 and 5 | "Deletes: I remove every query's true nearest neighbour and ten percent more. Zero deleted ids come back. Saving is refused while deletions exist, a saved index gives identical answers, and one flipped byte is rejected." |
 | 1:20–1:35 | The SIFT-1M plot with prefetching | "Against hnswlib and FAISS: same data, same parameters, same threads, compared at equal recall. Profiling with perf showed search waiting on memory, so it now prefetches: 1.3 to 1.4 times faster." |
-| 1:35–1:47 | The "Why behind" table | "What's left: we execute more instructions per query, but wait on memory 2.6 times less. On sixteen threads that makes us 2 to 4 percent faster than hnswlib." |
+| 1:35–1:47 | The "Why vsearch is (and isn't) behind" table | "What's left: we execute more instructions per query, but wait on memory 2.6 to 2.8 times less. On sixteen threads that makes us 2 to 4 percent faster than hnswlib." |
 | 1:47–2:00 | CI page, then a retrospective | "179 C++ and 120 Python tests, sanitizers on three compilers, planted bugs for every feature, and every gate re-run from a fresh clone. The limits are in the README." |
 
 ## After recording

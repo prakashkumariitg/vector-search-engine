@@ -1,0 +1,368 @@
+Test project ./build
+        Start   1: Distance.L2SquaredOfIdenticalVectorsIsZero
+  1/180 Test   #1: Distance.L2SquaredOfIdenticalVectorsIsZero ...............................................   Passed    0.00 sec
+        Start   2: Distance.L2SquaredMatchesHandComputedValue
+  2/180 Test   #2: Distance.L2SquaredMatchesHandComputedValue ...............................................   Passed    0.00 sec
+        Start   3: Distance.InnerProductMatchesHandComputedValue
+  3/180 Test   #3: Distance.InnerProductMatchesHandComputedValue ............................................   Passed    0.00 sec
+        Start   4: Distance.EmptyVectorsGiveZero
+  4/180 Test   #4: Distance.EmptyVectorsGiveZero ............................................................   Passed    0.00 sec
+        Start   5: BruteForceIndex.EmptyIndexReturnsNothing
+  5/180 Test   #5: BruteForceIndex.EmptyIndexReturnsNothing .................................................   Passed    0.00 sec
+        Start   6: BruteForceIndex.FindsTheClosestPointsInOrder
+  6/180 Test   #6: BruteForceIndex.FindsTheClosestPointsInOrder .............................................   Passed    0.00 sec
+        Start   7: BruteForceIndex.KLargerThanTheIndexReturnsEverything
+  7/180 Test   #7: BruteForceIndex.KLargerThanTheIndexReturnsEverything .....................................   Passed    0.00 sec
+        Start   8: BruteForceIndex.KZeroReturnsNothing
+  8/180 Test   #8: BruteForceIndex.KZeroReturnsNothing ......................................................   Passed    0.00 sec
+        Start   9: BruteForceIndex.EqualDistancesAreOrderedById
+  9/180 Test   #9: BruteForceIndex.EqualDistancesAreOrderedById .............................................   Passed    0.00 sec
+        Start  10: BruteForceIndex.InnerProductRanksTheLargestProductFirst
+ 10/180 Test  #10: BruteForceIndex.InnerProductRanksTheLargestProductFirst ..................................   Passed    0.00 sec
+        Start  11: BruteForceIndex.RejectsBadInput
+ 11/180 Test  #11: BruteForceIndex.RejectsBadInput ..........................................................   Passed    0.00 sec
+        Start  12: BruteForceIndex.AddCopiesTheVector
+ 12/180 Test  #12: BruteForceIndex.AddCopiesTheVector .......................................................   Passed    0.00 sec
+        Start  13: VecsIo.ReadsTheDocumentedBytes
+ 13/180 Test  #13: VecsIo.ReadsTheDocumentedBytes ...........................................................   Passed    0.00 sec
+        Start  14: VecsIo.ReadsBytesThatTextModeWouldMangle
+ 14/180 Test  #14: VecsIo.ReadsBytesThatTextModeWouldMangle .................................................   Passed    0.00 sec
+        Start  15: VecsIo.ReadsAnIvecsRow
+ 15/180 Test  #15: VecsIo.ReadsAnIvecsRow ...................................................................   Passed    0.00 sec
+        Start  16: VecsIo.WriteThenReadGivesTheSameMatrix
+ 16/180 Test  #16: VecsIo.WriteThenReadGivesTheSameMatrix ...................................................   Passed    0.00 sec
+        Start  17: VecsIo.RowGivesAViewOfOneRow
+ 17/180 Test  #17: VecsIo.RowGivesAViewOfOneRow .............................................................   Passed    0.00 sec
+        Start  18: VecsIo.MaxRowsReadsOnlyTheFirstRows
+ 18/180 Test  #18: VecsIo.MaxRowsReadsOnlyTheFirstRows ......................................................   Passed    0.00 sec
+        Start  19: VecsIo.EmptyFileHasNoRows
+ 19/180 Test  #19: VecsIo.EmptyFileHasNoRows ................................................................   Passed    0.00 sec
+        Start  20: VecsIo.RejectsAMissingFile
+ 20/180 Test  #20: VecsIo.RejectsAMissingFile ...............................................................   Passed    0.00 sec
+        Start  21: VecsIo.RejectsARowCutShort
+ 21/180 Test  #21: VecsIo.RejectsARowCutShort ...............................................................   Passed    0.00 sec
+        Start  22: VecsIo.RejectsAFileEndingInsideTheDimension
+ 22/180 Test  #22: VecsIo.RejectsAFileEndingInsideTheDimension ..............................................   Passed    0.00 sec
+        Start  23: VecsIo.RejectsARowWithADifferentDimension
+ 23/180 Test  #23: VecsIo.RejectsARowWithADifferentDimension ................................................   Passed    0.00 sec
+        Start  24: VecsIo.RejectsAnImpossibleDimension
+ 24/180 Test  #24: VecsIo.RejectsAnImpossibleDimension ......................................................   Passed    0.00 sec
+        Start  25: VecsIo.WriterRejectsAnInconsistentMatrix
+ 25/180 Test  #25: VecsIo.WriterRejectsAnInconsistentMatrix .................................................   Passed    0.00 sec
+        Start  26: SiftSmall.HasTheDocumentedShapeAndSizes
+ 26/180 Test  #26: SiftSmall.HasTheDocumentedShapeAndSizes ..................................................   Passed    0.02 sec
+        Start  27: SiftSmall.BruteForceReproducesTheOfficialGroundTruth
+ 27/180 Test  #27: SiftSmall.BruteForceReproducesTheOfficialGroundTruth .....................................   Passed    0.08 sec
+        Start  28: Recall.TheLessonExample
+ 28/180 Test  #28: Recall.TheLessonExample ..................................................................   Passed    0.00 sec
+        Start  29: Recall.OrderInsideTheTopKDoesNotMatter
+ 29/180 Test  #29: Recall.OrderInsideTheTopKDoesNotMatter ...................................................   Passed    0.00 sec
+        Start  30: Recall.OnlyTheFirstKOfEachSideCount
+ 30/180 Test  #30: Recall.OnlyTheFirstKOfEachSideCount ......................................................   Passed    0.00 sec
+        Start  31: Recall.ARepeatedIdCountsOnce
+ 31/180 Test  #31: Recall.ARepeatedIdCountsOnce .............................................................   Passed    0.00 sec
+        Start  32: Recall.FewerResultsThanKCountAsMisses
+ 32/180 Test  #32: Recall.FewerResultsThanKCountAsMisses ....................................................   Passed    0.00 sec
+        Start  33: Recall.RejectsBadK
+ 33/180 Test  #33: Recall.RejectsBadK .......................................................................   Passed    0.00 sec
+        Start  34: Recall.MeanIsTheAverageOfPerQueryRecall
+ 34/180 Test  #34: Recall.MeanIsTheAverageOfPerQueryRecall ..................................................   Passed    0.00 sec
+        Start  35: SearchLayer.GreedyWithEf1GetsStuckInTheTrap
+ 35/180 Test  #35: SearchLayer.GreedyWithEf1GetsStuckInTheTrap ..............................................   Passed    0.00 sec
+        Start  36: SearchLayer.Ef2EscapesTheTrap
+ 36/180 Test  #36: SearchLayer.Ef2EscapesTheTrap ............................................................   Passed    0.00 sec
+        Start  37: SearchLayer.WalksAChainToTheFarEnd
+ 37/180 Test  #37: SearchLayer.WalksAChainToTheFarEnd .......................................................   Passed    0.00 sec
+        Start  38: SearchLayer.ResultsAreSortedAndAtMostEf
+ 38/180 Test  #38: SearchLayer.ResultsAreSortedAndAtMostEf ..................................................   Passed    0.00 sec
+        Start  39: SearchLayer.NoNodeIsMeasuredTwice
+ 39/180 Test  #39: SearchLayer.NoNodeIsMeasuredTwice ........................................................   Passed    0.01 sec
+        Start  40: SearchLayer.ANarrowBeamStopsEarly
+ 40/180 Test  #40: SearchLayer.ANarrowBeamStopsEarly ........................................................   Passed    0.21 sec
+        Start  41: SearchLayer.SeveralEntryPointsAndNone
+ 41/180 Test  #41: SearchLayer.SeveralEntryPointsAndNone ....................................................   Passed    0.00 sec
+        Start  42: SearchLayer.EfAtLeastNIsExactOnAConnectedGraph
+ 42/180 Test  #42: SearchLayer.EfAtLeastNIsExactOnAConnectedGraph ...........................................   Passed    0.02 sec
+        Start  43: SearchLayer.RecallGrowsWithEf
+ 43/180 Test  #43: SearchLayer.RecallGrowsWithEf ............................................................   Passed    0.25 sec
+        Start  44: NswIndex.ReproducesTheLessonExample
+ 44/180 Test  #44: NswIndex.ReproducesTheLessonExample ......................................................   Passed    0.00 sec
+        Start  45: NswIndex.KeepsItsStructuralInvariantsOnRandomData
+ 45/180 Test  #45: NswIndex.KeepsItsStructuralInvariantsOnRandomData ........................................   Passed    0.10 sec
+        Start  46: NswIndex.OrphanedNodesAreRareForL2AndHaveNoIncomingLinks
+ 46/180 Test  #46: NswIndex.OrphanedNodesAreRareForL2AndHaveNoIncomingLinks .................................   Passed    0.10 sec
+        Start  47: NswIndex.RecallAgainstBruteForceRisesWithEf
+ 47/180 Test  #47: NswIndex.RecallAgainstBruteForceRisesWithEf ..............................................   Passed    0.28 sec
+        Start  48: NswIndex.EfAtLeastNIsExactOverReachableNodesBothMetrics
+ 48/180 Test  #48: NswIndex.EfAtLeastNIsExactOverReachableNodesBothMetrics ..................................   Passed    0.02 sec
+        Start  49: NswIndex.SameInsertsGiveTheSameGraph
+ 49/180 Test  #49: NswIndex.SameInsertsGiveTheSameGraph .....................................................   Passed    0.02 sec
+        Start  50: NswIndex.SmallAndEmptyIndexes
+ 50/180 Test  #50: NswIndex.SmallAndEmptyIndexes ............................................................   Passed    0.00 sec
+        Start  51: NswIndex.RejectsBadInputAndParameters
+ 51/180 Test  #51: NswIndex.RejectsBadInputAndParameters ....................................................   Passed    0.00 sec
+        Start  52: LevelGenerator.ShareAtEachLevelIsMToTheMinusL
+ 52/180 Test  #52: LevelGenerator.ShareAtEachLevelIsMToTheMinusL ............................................   Passed    0.01 sec
+        Start  53: LevelGenerator.MeanLevelIsOneOverMMinusOne
+ 53/180 Test  #53: LevelGenerator.MeanLevelIsOneOverMMinusOne ...............................................   Passed    0.01 sec
+        Start  54: LevelGenerator.SameSeedSameLevelsDifferentSeedDifferentLevels
+ 54/180 Test  #54: LevelGenerator.SameSeedSameLevelsDifferentSeedDifferentLevels ............................   Passed    0.00 sec
+        Start  55: LevelGenerator.Seed42GivesTheSameLevelsOnEveryCompiler
+ 55/180 Test  #55: LevelGenerator.Seed42GivesTheSameLevelsOnEveryCompiler ...................................   Passed    0.00 sec
+        Start  56: LevelGenerator.UIsNeverZeroAndAtMostOne
+ 56/180 Test  #56: LevelGenerator.UIsNeverZeroAndAtMostOne ..................................................   Passed    0.00 sec
+        Start  57: LevelGenerator.RejectsMBelowTwo
+ 57/180 Test  #57: LevelGenerator.RejectsMBelowTwo ..........................................................   Passed    0.00 sec
+        Start  58: LevelGenerator.LayerSizesMatchTheLessonTable
+ 58/180 Test  #58: LevelGenerator.LayerSizesMatchTheLessonTable .............................................   Passed    0.29 sec
+        Start  59: LayeredGraph.ANodeHasOneLinkListPerLayerUpToItsLevel
+ 59/180 Test  #59: LayeredGraph.ANodeHasOneLinkListPerLayerUpToItsLevel .....................................   Passed    0.00 sec
+        Start  60: LayeredGraph.ATallerNodeBecomesTheEntryPoint
+ 60/180 Test  #60: LayeredGraph.ATallerNodeBecomesTheEntryPoint .............................................   Passed    0.00 sec
+        Start  61: LayeredGraph.CountsNodesPerLayerAndCapsDegree
+ 61/180 Test  #61: LayeredGraph.CountsNodesPerLayerAndCapsDegree ............................................   Passed    0.00 sec
+        Start  62: LayeredGraphLayout.SlotsHoldCapPlusOneAndRejectMore
+ 62/180 Test  #62: LayeredGraphLayout.SlotsHoldCapPlusOneAndRejectMore ......................................   Passed    0.00 sec
+        Start  63: LayeredGraphLayout.ListsSurviveGrowthWithoutReserve
+ 63/180 Test  #63: LayeredGraphLayout.ListsSurviveGrowthWithoutReserve ......................................   Passed    0.00 sec
+        Start  64: HnswInsert.ReproducesTheLessonExample
+ 64/180 Test  #64: HnswInsert.ReproducesTheLessonExample ....................................................   Passed    0.00 sec
+        Start  65: HnswInsert.KeepsItsStructureOnRandomData
+ 65/180 Test  #65: HnswInsert.KeepsItsStructureOnRandomData .................................................   Passed    0.12 sec
+        Start  66: HnswInsert.InsertionSearchLosesAlmostNoNeighboursComparedWithExhaustive
+ 66/180 Test  #66: HnswInsert.InsertionSearchLosesAlmostNoNeighboursComparedWithExhaustive ..................   Passed    1.00 sec
+        Start  67: HnswInsert.SameSeedSameGraphDifferentSeedDifferentGraph
+ 67/180 Test  #67: HnswInsert.SameSeedSameGraphDifferentSeedDifferentGraph ..................................   Passed    0.04 sec
+        Start  68: HnswInsert.RejectsBadInputAndParameters
+ 68/180 Test  #68: HnswInsert.RejectsBadInputAndParameters ..................................................   Passed    0.00 sec
+        Start  69: HnswSearch.ReproducesTheLessonTrace
+ 69/180 Test  #69: HnswSearch.ReproducesTheLessonTrace ......................................................   Passed    0.00 sec
+        Start  70: HnswSearch.EfAtLeastNEqualsBruteForceOverReachableNodes
+ 70/180 Test  #70: HnswSearch.EfAtLeastNEqualsBruteForceOverReachableNodes ..................................   Passed    0.03 sec
+        Start  71: HnswSearch.RecallRisesWithEfAndWorkIsFarBelowBruteForce
+ 71/180 Test  #71: HnswSearch.RecallRisesWithEfAndWorkIsFarBelowBruteForce ..................................   Passed    0.56 sec
+        Start  72: HnswSearch.ResultsAreSortedSizedAndUseUserIds
+ 72/180 Test  #72: HnswSearch.ResultsAreSortedSizedAndUseUserIds ............................................   Passed    0.00 sec
+        Start  73: HnswSearch.StoredVectorsFindThemselvesOnceTheBeamIsWideEnough
+ 73/180 Test  #73: HnswSearch.StoredVectorsFindThemselvesOnceTheBeamIsWideEnough ............................   Passed    0.01 sec
+        Start  74: HnswSearch.EmptySingleAndBadQueries
+ 74/180 Test  #74: HnswSearch.EmptySingleAndBadQueries ......................................................   Passed    0.00 sec
+        Start  75: HnswSearch.StatsCountDistanceComputations
+ 75/180 Test  #75: HnswSearch.StatsCountDistanceComputations ................................................   Passed    0.00 sec
+        Start  76: VisitedTable.MarksOncePerSearchAndStartForgetsEverything
+ 76/180 Test  #76: VisitedTable.MarksOncePerSearchAndStartForgetsEverything .................................   Passed    0.00 sec
+        Start  77: VisitedTable.EpochWrapAroundClearsOldMarks
+ 77/180 Test  #77: VisitedTable.EpochWrapAroundClearsOldMarks ...............................................   Passed    0.00 sec
+        Start  78: VisitedTable.RepeatedSearchesGiveIdenticalResults
+ 78/180 Test  #78: VisitedTable.RepeatedSearchesGiveIdenticalResults ........................................   Passed    0.02 sec
+        Start  79: HnswMemory.CountsVectorsLinksAndHeaders
+ 79/180 Test  #79: HnswMemory.CountsVectorsLinksAndHeaders ..................................................   Passed    0.04 sec
+        Start  80: HnswMemory.ReserveAndListCapacitiesAreExact
+ 80/180 Test  #80: HnswMemory.ReserveAndListCapacitiesAreExact ..............................................   Passed    0.01 sec
+        Start  81: NeighbourSelection.HeuristicKeepsTheLinkToTheOtherCluster
+ 81/180 Test  #81: NeighbourSelection.HeuristicKeepsTheLinkToTheOtherCluster ................................   Passed    0.00 sec
+        Start  82: NeighbourSelection.OneDimensionalExercise
+ 82/180 Test  #82: NeighbourSelection.OneDimensionalExercise ................................................   Passed    0.00 sec
+        Start  83: NeighbourSelection.AnExactTieKeepsTheCandidate
+ 83/180 Test  #83: NeighbourSelection.AnExactTieKeepsTheCandidate ...........................................   Passed    0.00 sec
+        Start  84: NeighbourSelection.HeuristicObeysItsRuleOnRandomData
+ 84/180 Test  #84: NeighbourSelection.HeuristicObeysItsRuleOnRandomData .....................................   Passed    0.01 sec
+        Start  85: NeighbourSelection.TwoFarApartClustersStayConnectedOnlyWithTheHeuristic
+ 85/180 Test  #85: NeighbourSelection.TwoFarApartClustersStayConnectedOnlyWithTheHeuristic ..................   Passed    0.14 sec
+        Start  86: GraphCheck.TheLessonGraphIsValidAndFullyReachable
+ 86/180 Test  #86: GraphCheck.TheLessonGraphIsValidAndFullyReachable ........................................   Passed    0.00 sec
+        Start  87: GraphCheck.EachCorruptionIsReportedOnceAndPrecisely
+ 87/180 Test  #87: GraphCheck.EachCorruptionIsReportedOnceAndPrecisely ......................................   Passed    0.00 sec
+        Start  88: GraphCheck.EntryPointAndLayerSizeCorruptionsAreReported
+ 88/180 Test  #88: GraphCheck.EntryPointAndLayerSizeCorruptionsAreReported ..................................   Passed    0.00 sec
+        Start  89: GraphCheck.OverCapWithDistinctLinksIsOneViolation
+ 89/180 Test  #89: GraphCheck.OverCapWithDistinctLinksIsOneViolation ........................................   Passed    0.00 sec
+        Start  90: GraphCheck.UnreachableNodesAreReportedNotViolations
+ 90/180 Test  #90: GraphCheck.UnreachableNodesAreReportedNotViolations ......................................   Passed    0.00 sec
+        Start  91: GraphCheck.EmptyAndSingleNodeGraphs
+ 91/180 Test  #91: GraphCheck.EmptyAndSingleNodeGraphs ......................................................   Passed    0.00 sec
+        Start  92: GraphCheck.ViolationListIsCappedButCounted
+ 92/180 Test  #92: GraphCheck.ViolationListIsCappedButCounted ...............................................   Passed    0.00 sec
+        Start  93: GraphCheck.BuiltIndexesPassForBothSelectionRulesAndMetrics
+ 93/180 Test  #93: GraphCheck.BuiltIndexesPassForBothSelectionRulesAndMetrics ...............................   Passed    0.20 sec
+        Start  94: GraphCheck.SiftSmallPassesWithNothingUnreachable
+ 94/180 Test  #94: GraphCheck.SiftSmallPassesWithNothingUnreachable .........................................   Passed    1.98 sec
+        Start  95: Cosine.LessonExampleAndScaleInvariance
+ 95/180 Test  #95: Cosine.LessonExampleAndScaleInvariance ...................................................   Passed    0.00 sec
+        Start  96: Cosine.RanksLikeL2OnNormalisedVectors
+ 96/180 Test  #96: Cosine.RanksLikeL2OnNormalisedVectors ....................................................   Passed    0.01 sec
+        Start  97: Cosine.ZeroVectorIsRejectedByEveryIndexAndLeavesItUnchanged
+ 97/180 Test  #97: Cosine.ZeroVectorIsRejectedByEveryIndexAndLeavesItUnchanged ..............................   Passed    0.00 sec
+        Start  98: Cosine.HugeValuesAndAllIndexesAgree
+ 98/180 Test  #98: Cosine.HugeValuesAndAllIndexesAgree ......................................................   Passed    0.02 sec
+        Start  99: Cosine.FixesTheInnerProductOrphans
+ 99/180 Test  #99: Cosine.FixesTheInnerProductOrphans .......................................................   Passed    0.11 sec
+        Start 100: InnerProduct.AStoredVectorNeedNotBeItsOwnNearest
+100/180 Test #100: InnerProduct.AStoredVectorNeedNotBeItsOwnNearest .........................................   Passed    0.01 sec
+        Start 101: EdgeCases.EmptyIndexAndKLargerThanSize
+101/180 Test #101: EdgeCases.EmptyIndexAndKLargerThanSize ...................................................   Passed    0.00 sec
+        Start 102: EdgeCases.DuplicateVectorsAreAllFindable
+102/180 Test #102: EdgeCases.DuplicateVectorsAreAllFindable .................................................   Passed    0.01 sec
+        Start 103: EdgeCases.AllIdenticalVectorsStayValid
+103/180 Test #103: EdgeCases.AllIdenticalVectorsStayValid ...................................................   Passed    0.01 sec
+        Start 104: EdgeCases.DuplicateGroupsAtTheLayer0CapFormIslands
+104/180 Test #104: EdgeCases.DuplicateGroupsAtTheLayer0CapFormIslands .......................................   Passed    0.01 sec
+        Start 105: EdgeCases.SearchBetweenInsertsIsExactAtEveryStep
+105/180 Test #105: EdgeCases.SearchBetweenInsertsIsExactAtEveryStep .........................................   Passed    0.04 sec
+        Start 106: EdgeCases.OneDimensionalData
+106/180 Test #106: EdgeCases.OneDimensionalData .............................................................   Passed    0.02 sec
+        Start 107: SaveLoad.RoundTripAnswersEveryQueryIdenticallyForEachMetric
+107/180 Test #107: SaveLoad.RoundTripAnswersEveryQueryIdenticallyForEachMetric ..............................   Passed    0.09 sec
+        Start 108: SaveLoad.SavingTheLoadedIndexGivesTheSameBytes
+108/180 Test #108: SaveLoad.SavingTheLoadedIndexGivesTheSameBytes ...........................................   Passed    0.01 sec
+        Start 109: SaveLoad.HeaderBytesArePinned
+109/180 Test #109: SaveLoad.HeaderBytesArePinned ............................................................   Passed    0.00 sec
+        Start 110: SaveLoad.EmptyIndexRoundTrips
+110/180 Test #110: SaveLoad.EmptyIndexRoundTrips ............................................................   Passed    0.00 sec
+        Start 111: SaveLoad.LoadThenAddBuildsTheSameGraphAsNeverSaving
+111/180 Test #111: SaveLoad.LoadThenAddBuildsTheSameGraphAsNeverSaving ......................................   Passed    0.02 sec
+        Start 112: SaveLoad.FileSaveReplacesTheOldFileAndLeavesNoTemporary
+112/180 Test #112: SaveLoad.FileSaveReplacesTheOldFileAndLeavesNoTemporary ..................................   Passed    0.01 sec
+        Start 113: SaveLoad.MissingFileIsAnOpenErrorNotAFormatError
+113/180 Test #113: SaveLoad.MissingFileIsAnOpenErrorNotAFormatError .........................................   Passed    0.00 sec
+        Start 114: SaveLoadRejects.WrongMagicIncludingATextModeCopy
+114/180 Test #114: SaveLoadRejects.WrongMagicIncludingATextModeCopy .........................................   Passed    0.00 sec
+        Start 115: SaveLoadRejects.UnknownVersion
+115/180 Test #115: SaveLoadRejects.UnknownVersion ...........................................................   Passed    0.00 sec
+        Start 116: SaveLoadRejects.EveryTruncation
+116/180 Test #116: SaveLoadRejects.EveryTruncation ..........................................................   Passed    0.02 sec
+        Start 117: SaveLoadRejects.AnySingleDamagedByte
+117/180 Test #117: SaveLoadRejects.AnySingleDamagedByte .....................................................   Passed    0.05 sec
+        Start 118: SaveLoadRejects.ExtraBytesAfterTheEnd
+118/180 Test #118: SaveLoadRejects.ExtraBytesAfterTheEnd ....................................................   Passed    0.00 sec
+        Start 119: SaveLoadRejects.HugeCountBeforeAllocatingAnything
+119/180 Test #119: SaveLoadRejects.HugeCountBeforeAllocatingAnything ........................................   Passed    0.00 sec
+        Start 120: SaveLoadRejects.BadHeaderValues
+120/180 Test #120: SaveLoadRejects.BadHeaderValues ..........................................................   Passed    0.00 sec
+        Start 121: SaveLoadRejects.TooManyLinksInAList
+121/180 Test #121: SaveLoadRejects.TooManyLinksInAList ......................................................   Passed    0.00 sec
+        Start 122: SaveLoadRejects.BadVectors
+122/180 Test #122: SaveLoadRejects.BadVectors ...............................................................   Passed    0.00 sec
+        Start 123: SaveLoadRejects.LinkToANodeThatDoesNotExistFailsRule4
+123/180 Test #123: SaveLoadRejects.LinkToANodeThatDoesNotExistFailsRule4 ....................................   Passed    0.00 sec
+        Start 124: SaveLoadRejects.SelfLinkFailsRule2
+124/180 Test #124: SaveLoadRejects.SelfLinkFailsRule2 .......................................................   Passed    0.00 sec
+        Start 125: SaveLoadRejects.DuplicateIdFailsRule8
+125/180 Test #125: SaveLoadRejects.DuplicateIdFailsRule8 ....................................................   Passed    0.00 sec
+        Start 126: RecallFloor.SeedSweep
+126/180 Test #126: RecallFloor.SeedSweep ....................................................................***Not Run (Disabled)   0.00 sec
+        Start 127: RecallFloor.TheGeneratedDataIsBitIdenticalEverywhere
+127/180 Test #127: RecallFloor.TheGeneratedDataIsBitIdenticalEverywhere .....................................   Passed    0.04 sec
+        Start 128: RecallFloor.RecallStaysAboveTheMeasuredFloor
+128/180 Test #128: RecallFloor.RecallStaysAboveTheMeasuredFloor .............................................   Passed    0.45 sec
+        Start 129: RecallFloor.RecallRisesWithEf
+129/180 Test #129: RecallFloor.RecallRisesWithEf ............................................................   Passed    0.41 sec
+        Start 130: Sift1MTest.HasTheDocumentedShapeAndSizes
+130/180 Test #130: Sift1MTest.HasTheDocumentedShapeAndSizes .................................................   Passed    1.73 sec
+        Start 131: Sift1MTest.BruteForceReproducesTheOfficialGroundTruthOnASample
+131/180 Test #131: Sift1MTest.BruteForceReproducesTheOfficialGroundTruthOnASample ...........................   Passed    7.17 sec
+        Start 132: DistanceKernels.Avx2AndScalarAgreeBitForBit
+132/180 Test #132: DistanceKernels.Avx2AndScalarAgreeBitForBit ..............................................   Passed    0.01 sec
+        Start 133: DistanceKernels.EveryElementCountsExactlyOnce
+133/180 Test #133: DistanceKernels.EveryElementCountsExactlyOnce ............................................   Passed    0.01 sec
+        Start 134: DistanceKernels.BothKernelsAreAccurate
+134/180 Test #134: DistanceKernels.BothKernelsAreAccurate ...................................................   Passed    0.00 sec
+        Start 135: DistanceKernels.DispatchFollowsTheCpuAndTheOverride
+135/180 Test #135: DistanceKernels.DispatchFollowsTheCpuAndTheOverride ......................................   Passed    0.00 sec
+        Start 136: ConcurrentSearch.SearchManyEqualsOneAtATimeForEveryThreadCount
+136/180 Test #136: ConcurrentSearch.SearchManyEqualsOneAtATimeForEveryThreadCount ...........................   Passed    0.17 sec
+        Start 137: ConcurrentSearch.ThreadsCallingSearchOnOneIndexAllGetTheReferenceAnswers
+137/180 Test #137: ConcurrentSearch.ThreadsCallingSearchOnOneIndexAllGetTheReferenceAnswers .................   Passed    0.21 sec
+        Start 138: ConcurrentSearch.ZeroThreadsMeansOnePerHardwareThread
+138/180 Test #138: ConcurrentSearch.ZeroThreadsMeansOnePerHardwareThread ....................................   Passed    0.14 sec
+        Start 139: ConcurrentSearch.MoreThreadsThanQueriesAndNoQueries
+139/180 Test #139: ConcurrentSearch.MoreThreadsThanQueriesAndNoQueries ......................................   Passed    0.14 sec
+        Start 140: ConcurrentSearch.RejectsAPartialVectorAndPassesOnAQueryError
+140/180 Test #140: ConcurrentSearch.RejectsAPartialVectorAndPassesOnAQueryError .............................   Passed    0.14 sec
+        Start 141: VisitedPool.ReusesTablesAndNeverHandsOneOutTwice
+141/180 Test #141: VisitedPool.ReusesTablesAndNeverHandsOneOutTwice .........................................   Passed    0.00 sec
+        Start 142: ConcurrentNswSearch.ThreadsGetTheSingleThreadedAnswers
+142/180 Test #142: ConcurrentNswSearch.ThreadsGetTheSingleThreadedAnswers ...................................   Passed    0.13 sec
+        Start 143: ParallelBuild.OneThreadIsIdenticalToAddingOneByOne
+143/180 Test #143: ParallelBuild.OneThreadIsIdenticalToAddingOneByOne .......................................   Passed    0.48 sec
+        Start 144: ParallelBuild.ManyThreadsGiveAValidGraphTheSameLevelsAndNoWorseRecallThanAnUnluckySeed
+144/180 Test #144: ParallelBuild.ManyThreadsGiveAValidGraphTheSameLevelsAndNoWorseRecallThanAnUnluckySeed ...   Passed    0.95 sec
+        Start 145: ParallelBuild.ManyLayersManyEntryPointChanges
+145/180 Test #145: ParallelBuild.ManyLayersManyEntryPointChanges ............................................   Passed    0.07 sec
+        Start 146: ParallelBuild.CrowdedSmallGraphsStayValid
+146/180 Test #146: ParallelBuild.CrowdedSmallGraphsStayValid ................................................   Passed    0.13 sec
+        Start 147: ParallelBuild.BadInputChangesNothing
+147/180 Test #147: ParallelBuild.BadInputChangesNothing .....................................................   Passed    0.01 sec
+        Start 148: ParallelBuild.ABatchOfOneIntoAnEmptyIndex
+148/180 Test #148: ParallelBuild.ABatchOfOneIntoAnEmptyIndex ................................................   Passed    0.01 sec
+        Start 149: Prefetch.NeverChangesAnAnswerForAnyLineCountMetricOrDimension
+149/180 Test #149: Prefetch.NeverChangesAnAnswerForAnyLineCountMetricOrDimension ............................   Passed    1.05 sec
+        Start 150: Prefetch.SearchLayerAsksForEachNewNeighbourOnceAndBeforeItsBatchDistances
+150/180 Test #150: Prefetch.SearchLayerAsksForEachNewNeighbourOnceAndBeforeItsBatchDistances ................   Passed    0.00 sec
+        Start 151: Prefetch.ListsLongerThanOneBatchGiveTheSameAnswerAsWithoutPrefetching
+151/180 Test #151: Prefetch.ListsLongerThanOneBatchGiveTheSameAnswerAsWithoutPrefetching ....................   Passed    0.00 sec
+        Start 152: Prefetch.TheKnobDefaultsToEightLinesIsSetAndIsNotSaved
+152/180 Test #152: Prefetch.TheKnobDefaultsToEightLinesIsSetAndIsNotSaved ...................................   Passed    0.01 sec
+        Start 153: Prefetch.TheHintIsHarmlessOnAnyAddress
+153/180 Test #153: Prefetch.TheHintIsHarmlessOnAnyAddress ...................................................   Passed    0.00 sec
+        Start 154: ScalarQuantizer.TheWorkedExampleFromTheLesson
+154/180 Test #154: ScalarQuantizer.TheWorkedExampleFromTheLesson ............................................   Passed    0.00 sec
+        Start 155: ScalarQuantizer.EveryTrainingValueComesBackWithinHalfAStep
+155/180 Test #155: ScalarQuantizer.EveryTrainingValueComesBackWithinHalfAStep ...............................   Passed    0.00 sec
+        Start 156: ScalarQuantizer.TheRangeEndsAreCodesZeroAnd255
+156/180 Test #156: ScalarQuantizer.TheRangeEndsAreCodesZeroAnd255 ...........................................   Passed    0.00 sec
+        Start 157: ScalarQuantizer.EightBitDataWithRange255RoundTripsExactly
+157/180 Test #157: ScalarQuantizer.EightBitDataWithRange255RoundTripsExactly ................................   Passed    0.00 sec
+        Start 158: ScalarQuantizer.ValuesOutsideTheRangeAreClampedAndCounted
+158/180 Test #158: ScalarQuantizer.ValuesOutsideTheRangeAreClampedAndCounted ................................   Passed    0.00 sec
+        Start 159: ScalarQuantizer.AConstantDimensionHasStepZeroAndDecodesExactly
+159/180 Test #159: ScalarQuantizer.AConstantDimensionHasStepZeroAndDecodesExactly ...........................   Passed    0.00 sec
+        Start 160: ScalarQuantizer.AsymmetricDistanceEqualsTheDistanceToTheDecodedVector
+160/180 Test #160: ScalarQuantizer.AsymmetricDistanceEqualsTheDistanceToTheDecodedVector ....................   Passed    0.01 sec
+        Start 161: ScalarQuantizer.RejectsBadInput
+161/180 Test #161: ScalarQuantizer.RejectsBadInput ..........................................................   Passed    0.00 sec
+        Start 162: QuantizedSearch.CodeDistanceIsBitIdenticalToTheDistanceToTheDecodedVectorInEveryKernel
+162/180 Test #162: QuantizedSearch.CodeDistanceIsBitIdenticalToTheDistanceToTheDecodedVectorInEveryKernel ...   Passed    0.00 sec
+        Start 163: QuantizedSearch.OnLosslessDataItEqualsFloatSearchExactly
+163/180 Test #163: QuantizedSearch.OnLosslessDataItEqualsFloatSearchExactly .................................   Passed    0.05 sec
+        Start 164: QuantizedSearch.ReRankedResultsCarryExactDistancesAndCodesOnlyCarryCodeDistances
+164/180 Test #164: QuantizedSearch.ReRankedResultsCarryExactDistancesAndCodesOnlyCarryCodeDistances .........   Passed    0.07 sec
+        Start 165: QuantizedSearch.RecallStaysCloseToFloatSearch
+165/180 Test #165: QuantizedSearch.RecallStaysCloseToFloatSearch ............................................   Passed    0.26 sec
+        Start 166: QuantizedSearch.VectorsAddedLaterAreEncodedAndClampingIsCounted
+166/180 Test #166: QuantizedSearch.VectorsAddedLaterAreEncodedAndClampingIsCounted ..........................   Passed    0.02 sec
+        Start 167: QuantizedSearch.ManyQueriesAtOnceGiveTheSameAnswers
+167/180 Test #167: QuantizedSearch.ManyQueriesAtOnceGiveTheSameAnswers ......................................   Passed    0.05 sec
+        Start 168: QuantizedSearch.MemoryCountsTheCodesAndQuantizationIsNotSaved
+168/180 Test #168: QuantizedSearch.MemoryCountsTheCodesAndQuantizationIsNotSaved ............................   Passed    0.02 sec
+        Start 169: QuantizedSearch.RejectsInnerProductAndAnEmptyIndex
+169/180 Test #169: QuantizedSearch.RejectsInnerProductAndAnEmptyIndex .......................................   Passed    0.00 sec
+        Start 170: QuantizedSearch.DroppingTheFloatsKeepsCodeAnswersFreesMemoryAndMakesTheIndexSearchOnly
+170/180 Test #170: QuantizedSearch.DroppingTheFloatsKeepsCodeAnswersFreesMemoryAndMakesTheIndexSearchOnly ...   Passed    0.03 sec
+        Start 171: Delete.DeletedVectorsAreNeverReturnedAndKResultsStillComeBack
+171/180 Test #171: Delete.DeletedVectorsAreNeverReturnedAndKResultsStillComeBack ............................   Passed    0.12 sec
+        Start 172: Delete.RecallAgainstTheLiveTruthStaysHigh
+172/180 Test #172: Delete.RecallAgainstTheLiveTruthStaysHigh ................................................   Passed    0.24 sec
+        Start 173: Delete.TheNearestNodesAllDeletedStillGivesKLiveResults
+173/180 Test #173: Delete.TheNearestNodesAllDeletedStillGivesKLiveResults ...................................   Passed    0.07 sec
+        Start 174: Delete.EverythingDeletedGivesNoResults
+174/180 Test #174: Delete.EverythingDeletedGivesNoResults ...................................................   Passed    0.00 sec
+        Start 175: Delete.RemoveReportsWhetherTheIdWasThereAndFreesIt
+175/180 Test #175: Delete.RemoveReportsWhetherTheIdWasThereAndFreesIt .......................................   Passed    0.01 sec
+        Start 176: Delete.QuantizedSearchSkipsDeletedVectorsToo
+176/180 Test #176: Delete.QuantizedSearchSkipsDeletedVectorsToo .............................................   Passed    0.04 sec
+        Start 177: Delete.SaveRefusesWhileAnythingIsDeleted
+177/180 Test #177: Delete.SaveRefusesWhileAnythingIsDeleted .................................................   Passed    0.00 sec
+        Start 178: Metrics/BruteForceMatchesFullSort.OnRandomData/4-byte object <00-00 00-00>
+178/180 Test #178: Metrics/BruteForceMatchesFullSort.OnRandomData/4-byte object <00-00 00-00> ...............   Passed    0.07 sec
+        Start 179: Metrics/BruteForceMatchesFullSort.OnRandomData/4-byte object <01-00 00-00>
+179/180 Test #179: Metrics/BruteForceMatchesFullSort.OnRandomData/4-byte object <01-00 00-00> ...............   Passed    0.07 sec
+        Start 180: Examples.Quickstart
+180/180 Test #180: Examples.Quickstart ......................................................................   Passed    0.13 sec
+
+100% tests passed, 0 tests failed out of 179
+
+Total Test time (real) =  21.15 sec
+
+The following tests did not run:
+	126 - RecallFloor.SeedSweep (Disabled)

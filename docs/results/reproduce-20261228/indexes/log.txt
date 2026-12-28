@@ -1,0 +1,9 @@
+efSearch   recall@k        QPS     us/query     dist/query
+summary   fastest efSearch reaching recall@10 >= 0.95, per (M, efConstruction)
+   M    efC   build s      MiB   B/node     ef    recall      QPS     dist/q
+efSearch   recall@k        QPS     us/query     dist/query
+summary   fastest efSearch reaching recall@10 >= 0.95, per (M, efConstruction)
+   M    efC   build s      MiB   B/node     ef    recall      QPS     dist/q
+efSearch   recall@k        QPS     us/query     dist/query
+summary   fastest efSearch reaching recall@10 >= 0.95, per (M, efConstruction)
+   M    efC   build s      MiB   B/node     ef    recall      QPS     dist/q

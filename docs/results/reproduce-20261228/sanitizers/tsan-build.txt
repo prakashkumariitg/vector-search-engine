@@ -1,0 +1,47 @@
+[1/47] Building CXX object CMakeFiles/vsearch.dir/src/distance.cpp.o
+[2/47] Building CXX object CMakeFiles/vsearch.dir/src/distance_avx2.cpp.o
+[3/47] Building CXX object CMakeFiles/vsearch.dir/src/scalar_quantizer.cpp.o
+[4/47] Building CXX object _deps/googletest-build/googletest/CMakeFiles/gtest_main.dir/src/gtest_main.cc.o
+[5/47] Building CXX object CMakeFiles/vsearch.dir/src/recall.cpp.o
+[6/47] Building CXX object CMakeFiles/vsearch.dir/src/brute_force_index.cpp.o
+[7/47] Building CXX object CMakeFiles/vsearch_quickstart.dir/examples/quickstart.cpp.o
+[8/47] Building CXX object CMakeFiles/vsearch.dir/src/vecs_io.cpp.o
+[9/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_distance.cpp.o
+[10/47] Building CXX object CMakeFiles/vsearch.dir/src/graph_check.cpp.o
+[11/47] Building CXX object CMakeFiles/vsearch.dir/src/nsw_index.cpp.o
+[12/47] Building CXX object CMakeFiles/vsearch.dir/src/hnsw_io.cpp.o
+[13/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_recall.cpp.o
+[14/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_vecs_io.cpp.o
+[15/47] Building CXX object _deps/googletest-build/googlemock/CMakeFiles/gmock.dir/src/gmock-all.cc.o
+[16/47] Building CXX object CMakeFiles/vsearch_bench.dir/tools/bench.cpp.o
+[17/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_visited_and_memory.cpp.o
+[18/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_brute_force_index.cpp.o
+[19/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_nsw_index.cpp.o
+[20/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_graph_search.cpp.o
+[21/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_levels.cpp.o
+[22/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_hnsw_search.cpp.o
+[23/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_recall_floor.cpp.o
+[24/47] Building CXX object CMakeFiles/vsearch.dir/src/hnsw_index.cpp.o
+[25/47] Linking CXX static library libvsearch.a
+[26/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_neighbour_selection.cpp.o
+[27/47] Linking CXX executable vsearch_bench
+[28/47] Linking CXX executable vsearch_quickstart
+[29/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_sift1m.cpp.o
+[30/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_hnsw_insert.cpp.o
+[31/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_graph_check.cpp.o
+[32/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_distance_kernels.cpp.o
+[33/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_save_load.cpp.o
+[34/47] Building CXX object _deps/googletest-build/googlemock/CMakeFiles/gmock_main.dir/src/gmock_main.cc.o
+[35/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_edge_cases.cpp.o
+[36/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_parallel_build.cpp.o
+[37/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_concurrent_search.cpp.o
+[38/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_scalar_quantizer.cpp.o
+[39/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_prefetch.cpp.o
+[40/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_delete.cpp.o
+[41/47] Building CXX object CMakeFiles/vsearch_tests.dir/tests/test_quantized_search.cpp.o
+[42/47] Building CXX object _deps/googletest-build/googletest/CMakeFiles/gtest.dir/src/gtest-all.cc.o
+[43/47] Linking CXX static library lib/libgtest.a
+[44/47] Linking CXX static library lib/libgtest_main.a
+[45/47] Linking CXX static library lib/libgmock.a
+[46/47] Linking CXX static library lib/libgmock_main.a
+[47/47] Linking CXX executable vsearch_tests

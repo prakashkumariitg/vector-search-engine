@@ -1,0 +1,12 @@
+[1/12] Building CXX object CMakeFiles/vsearch.dir/src/distance.cpp.o
+[2/12] Building CXX object CMakeFiles/vsearch.dir/src/distance_avx2.cpp.o
+[3/12] Building CXX object CMakeFiles/vsearch.dir/src/recall.cpp.o
+[4/12] Building CXX object CMakeFiles/vsearch.dir/src/brute_force_index.cpp.o
+[5/12] Building CXX object CMakeFiles/vsearch.dir/src/vecs_io.cpp.o
+[6/12] Building CXX object CMakeFiles/vsearch.dir/src/graph_check.cpp.o
+[7/12] Building CXX object CMakeFiles/vsearch.dir/src/nsw_index.cpp.o
+[8/12] Building CXX object CMakeFiles/vsearch_bench.dir/tools/bench.cpp.o
+[9/12] Building CXX object CMakeFiles/vsearch.dir/src/hnsw_io.cpp.o
+[10/12] Building CXX object CMakeFiles/vsearch.dir/src/hnsw_index.cpp.o
+[11/12] Linking CXX static library libvsearch.a
+[12/12] Linking CXX executable vsearch_bench

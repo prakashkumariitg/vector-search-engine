@@ -2,7 +2,8 @@
 
 Results the README has replaced, kept as measured with their dates: they are the evidence behind "how the gap
 closed" (hnswlib ~3× faster on SIFT-small before the AVX2 kernels; 1.30–1.45× on SIFT-1M before prefetching;
-1.02–1.07× after). Current numbers: [the README](../README.md).
+1.02–1.07× after), and the tables measured on Windows before the B-final run (28 Dec) re-measured
+everything in WSL2 with one script. Current numbers: [the README](../README.md).
 
 ## First results (16 Dec 2026, before the AVX2 kernels)
 
@@ -121,3 +122,86 @@ in WSL2 whether pinned or not, and absolute QPS moved up to ~15% between session
 5 interleaved runs repeated within about 5%. Compare ratios inside one session, not numbers across sessions or
 with the Windows table above. Reproduce in WSL: `bash bench/install_hnswlib_nonative.sh`, then
 `python bench/compare.py` and `python bench/plot.py bench/results/<run>`.
+
+## SIFT-1M in detail (20 Dec 2026, Windows, before prefetching)
+
+> Replaced in the README by the B-final run (28 Dec, WSL2, with prefetching).
+>
+> Measured with the AVX2 kernels, before prefetching (ADR 0028), which made search 1.31–1.42× faster at the same
+> recall. Recall and distance counts don't change with prefetching.
+
+The full SIFT-1M (1,000,000 × 128, 10,000 queries), M 16, efConstruction 200, AVX2 kernel, one thread, on Windows
+(GCC 14.2): 3 separate runs, pinned, interleaved, each building its own index (CPU load 0–10%).
+
+| efSearch | recall@10 | QPS, median (min–max) | µs / query | distances / query | vs brute force |
+|---:|---:|---:|---:|---:|---:|
+| 20 | 0.838 | 10,598 (10,345–10,828) | 94 | 544 | 350× |
+| 40 | 0.927 | 6,273 (6,210–6,481) | 159 | 862 | 207× |
+| 80 | **0.974** | **3,511** (3,486–3,518) | 285 | 1,457 | **116×** |
+| 120 | 0.988 | 2,475 (2,463–2,508) | 404 | 2,014 | 82× |
+| 200 | 0.996 | 1,583 (1,581–1,585) | 632 | 3,046 | 52× |
+
+- **Build 576 s** (575.6–578.0), single thread. **Memory: 706 B per vector** in the index (512 of it the vector);
+  the process peaks at 1.25 GB with the dataset loaded. Saved index 588 MiB, loaded in 2.5 s with identical
+  answers.
+- Brute force (same run): 30.3 QPS, timed on the first 1,000 queries (a pass of all 10,000 takes ~5 minutes).
+- A distance costs 33 ns in brute force's sequential scan but 195 ns in HNSW's random walk through 512 MB: 686×
+  fewer distances buy 116×.
+- Data checked against the official ground truth on sampled queries (`tests/test_sift1m.cpp`); get it with
+  `bash scripts/download_sift1m.sh`. Raw outputs: [docs/results/sift1m-20261220](results/sift1m-20261220);
+  [ADR 0022](decisions/0022-sift1m-data-and-first-build.md).
+
+## Concurrent search (20 Dec 2026, Windows, before prefetching)
+
+> Replaced in the README by the B-final run (28 Dec, WSL2, with prefetching): 16 threads now give 6.5–6.7×, since
+> prefetching leaves the core's second thread less waiting to fill.
+
+`index.search_many(queries, k, ef, threads)` searches a block of queries on several threads; each answer equals
+`search` exactly. Searches only read the index; each borrows its own visited table from a small pool. SIFT-1M,
+same saved index, 3 interleaved runs per thread count (unpinned; identical recall and distances for every count;
+before prefetching):
+
+| threads | ef 40 (recall 0.927) | ef 80 (0.974) | ef 200 (0.996) |
+|---:|---:|---:|---:|
+| 1 | 5,243 QPS | 2,882 QPS | 1,296 QPS |
+| 4 | 3.20× | 3.23× | 3.26× |
+| 8 (one per core) | 5.26× | 5.43× | 5.45× |
+| 16 (two per core, SMT) | **7.71×** (40,425 QPS) | **7.95×** (22,902 QPS) | **8.00×** (10,371 QPS) |
+
+- Below linear on 8 cores and +46–48% from SMT: threads spend much of their time waiting on random memory reads,
+  which a core's second thread fills (not bandwidth: ~17 GB/s at 16 threads, ef 80). Clock speed falling as more
+  cores work is a likely part; not measured.
+- Latency on one thread, each query timed alone, ef 80: **p50 341 µs, p99 653 µs**.
+- The pool replaced a `thread_local` table, which crashed MinGW builds when threads exited (reproduced in 20 lines
+  without this project's code); it costs nothing measurable (−0.5%, inside the noise).
+- ThreadSanitizer runs the whole suite in CI. A planted lost-update race passed the answer checks 7 times in 10;
+  TSan reported it every time.
+- Raw outputs: [docs/results/threads-20261220](results/threads-20261220); reproduce with
+  `python scripts/thread_scaling.py --load-index FILE`; [ADR 0024](decisions/0024-concurrent-search.md).
+  The 1-thread numbers here are lower than the pinned SIFT-1M table above: unpinned, another session (both
+  binaries measured 3,1xx QPS pinned today against 3,511 then).
+
+## Parallel build (20 Dec 2026, Windows)
+
+> Replaced in the README by the B-final run (28 Dec, WSL2).
+
+`index.add_many(ids, vectors, threads)` adds a batch: one thread allocates every node first (so nothing moves while
+threads run), then N threads link them, with a lock per link list (striped: 65,536 mutexes) taken one at a time,
+and a lock for the entry point. With one thread the index is byte-identical to calling `add` in order. SIFT-1M, M 16,
+efConstruction 200, 3 builds per thread count, interleaved:
+
+| build threads | build time | speed-up | recall@10 at ef 80 | unreachable nodes |
+|---:|---:|---:|---:|---:|
+| 1 | 650 s | 1.00× | 0.9744 | 3 |
+| 4 | 191 s | 3.41× | 0.9742 | 12–16 |
+| 8 (one per core) | 125 s | 5.19× | 0.9741–0.9742 | 23–25 |
+| 16 (SMT) | **83 s** | **7.79×** | 0.9740–0.9741 | 35–43 |
+
+- Parallel builds differ run to run (linking order depends on timing), so the checks are the invariant checker,
+  recall close to the one-thread build, and ThreadSanitizer. The quality cost is small and measured: −0.0004
+  recall at 16 threads; unreachable nodes 0.004% (the checker reports them; serial builds have a few too).
+- The locks cost **+8%** on one thread (pinned A/B on SIFT-small).
+- Planted bugs: three races (TSan caught all; the tests alone caught two of them only 1 time in 5) and two logic
+  bugs, duplicate and self links (caught by the checker on a crowded-graph stress test; TSan can't see them).
+- Raw outputs: [docs/results/build-threads-20261220](results/build-threads-20261220); reproduce with
+  `python scripts/build_scaling.py`; [ADR 0025](decisions/0025-parallel-build.md).

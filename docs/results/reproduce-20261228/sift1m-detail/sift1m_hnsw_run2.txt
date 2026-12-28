@@ -1,0 +1,28 @@
+# CPU load before start: 6.25%
+# command: build/vsearch_bench --data data/sift/sift --index hnsw --m 16 --efc 200 --ef 10,20,40,80,120,200 --repeats 5
+env       GCC 15.2.0; NDEBUG, optimised; 64-bit; 16 logical CPUs usable by this process; searches run on 1 thread; distance kernel avx2 (best here: avx2)
+dataset   data/sift/sift: 1000000 base x 128 dims, 10000 queries, truth top-100
+
+index     HNSW (heuristic), m=16 caps 16/32 efConstruction=200 seed=42, build 744.825 s, layers 1000000 62256 3862 236 20, prefetch 8 lines
+check     all 8 rules hold; unreachable from the entry point, per layer: L0 0 L1 3 L2 0 L3 0 L4 0
+memory    674.14 MiB = 707 B/node: vectors 512, links 145 (22.0 links/node), bookkeeping 8, ids 41; 4 heap blocks for links
+search    k=10, 5 timed passes per row, median pass
+efSearch   recall@k        QPS     us/query     dist/query
+      10     0.7067      15643         63.9          372.2
+      20     0.8381      10320         96.9          544.3
+      40     0.9271       6340        157.7          861.6
+      80     0.9744       3659        273.3         1457.1
+     120     0.9880       2612        382.9         2014.1
+     200     0.9956       1671        598.3         3045.9
+latency   ef 10: p50 59.6 us, p99 113.4 us, max 415.4 us (each query timed alone, one thread)
+latency   ef 20: p50 93.0 us, p99 173.7 us, max 518.1 us (each query timed alone, one thread)
+latency   ef 40: p50 154.8 us, p99 281.5 us, max 5306.8 us (each query timed alone, one thread)
+latency   ef 80: p50 282.6 us, p99 474.5 us, max 1689.1 us (each query timed alone, one thread)
+latency   ef 120: p50 386.8 us, p99 601.4 us, max 1280.8 us (each query timed alone, one thread)
+latency   ef 200: p50 614.0 us, p99 914.8 us, max 1616.3 us (each query timed alone, one thread)
+
+summary   fastest efSearch reaching recall@10 >= 0.95, per (M, efConstruction)
+   M    efC   build s      MiB   B/node     ef    recall      QPS     dist/q
+  16    200    744.83   674.14      707     80    0.9744     3659     1457.1
+
+process   peak memory 1250.1 MiB (whole process, dataset included)

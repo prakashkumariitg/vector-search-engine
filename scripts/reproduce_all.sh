@@ -4,7 +4,7 @@
 #   bash scripts/reproduce_all.sh [--list] [--only STEP,STEP...] [OUT]     (default OUT: results/reproduce-YYYYMMDD)
 #
 # Run it from the root of a clone set up by scripts/setup_wsl.sh (the Release build in build/ with the Python module,
-# .venv with the pinned packages), on a quiet machine: about 4 hours on an 8-core laptop, most of it timed. Needs perf
+# .venv with the pinned packages), on a quiet machine: about 5 hours on an 8-core laptop, most of it timed. Needs perf
 # for the profiling steps (Ubuntu: linux-tools-generic) and the network once (SIFT-1M if absent, 168 MB; FlameGraph).
 #
 # Each step writes into OUT/STEP/ (its log in OUT/STEP/log.txt) and marks itself finished with OUT/STEP/.done. A
@@ -64,6 +64,10 @@ if ((LIST)); then
 fi
 
 declare -A SHA256=(
+  [data/siftsmall/siftsmall_base.fvecs]=1e90414a3254361aba48a0d58e461f7661fb135dabb3da985290e94de8f60fe0
+  [data/siftsmall/siftsmall_query.fvecs]=095af38bda2741be721447ba97e9286fa918ece946be92a9ae133276eddc1a10
+  [data/siftsmall/siftsmall_groundtruth.ivecs]=b0717bf276111a166f14dcc2653fd04465b2afd6d34c72be641b622cf99f95ae
+  [data/siftsmall/siftsmall_learn.fvecs]=8e232080ad8b4b07024c51b9b1933346d62e70fa2560ad184e697d40277a9a15
   [data/sift/sift_base.fvecs]=21f66e2975057b5728ba56de1c825bac4f4d89d596609ae985741c6242631816
   [data/sift/sift_query.fvecs]=f7fc9be140accdfd64116c2fa2365ecdb69b8f084970c6b0532db5ff79ac8fdc
   [data/sift/sift_groundtruth.ivecs]=2b71de0a8d5a83e6a84eec3e23fb8b611d8801dd9b3a6cd62f070ab65ea65f4f

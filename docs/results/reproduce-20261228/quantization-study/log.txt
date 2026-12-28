@@ -1,0 +1,13 @@
+{'dataset': 'SIFT-small', 'n': 10000, 'queries': 100, 'dim': 128, 'clamped': 0, 'mean step': 0.589797854423523, 'max abs error': 0.3529510498046875, 'max error / step': 0.5000139474868774, 'R=10': 0.99, 'R=20': 1.0, 'R=40': 1.0, 'R=100': 1.0, 'exact': 1.0, 'seconds': 0.13305684299939458}
+{'dataset': 'SIFT-1M', 'n': 1000000, 'queries': 10000, 'dim': 128, 'clamped': 0, 'mean step': 0.6785539388656616, 'max abs error': 0.42745208740234375, 'max error / step': 0.5000163912773132, 'R=10': 0.9889600000000001, 'R=20': 0.9993800000000002, 'R=40': 0.9993800000000002, 'R=100': 0.9993800000000002, 'exact': 0.9992, 'seconds': 279.34329974499997}
+{'dataset': 'synthetic float (clustered Gaussian)', 'n': 100000, 'queries': 1000, 'dim': 128, 'clamped': 0, 'mean step': 0.03286058455705643, 'max abs error': 0.01981937885284424, 'max error / step': 0.5000188946723938, 'R=10': 0.9699000000000001, 'R=20': 1.0, 'R=40': 1.0, 'R=100': 1.0, 'exact': 1.0, 'seconds': 5.813055861000066}
+Recall@10 of brute force on int8 codes, re-ranking the best R with float32 (R=10: codes only)
+
+| dataset | n | queries | clamped | max error / step | R=10 | R=20 | R=40 | R=100 | float32 exact |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| SIFT-small | 10,000 | 100 | 0 | 0.500 | 0.9900 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| SIFT-1M | 1,000,000 | 10,000 | 0 | 0.500 | 0.9890 | 0.9994 | 0.9994 | 0.9994 | 0.9992 |
+| synthetic float (clustered Gaussian) | 100,000 | 1,000 | 0 | 0.500 | 0.9699 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+
+Bytes per 128-dimension vector: float32 512, int8 codes 128 (4x less), codes kept with float32 for re-ranking 640.
+results in results/reproduce-20261228/quantization-study/20261227-212211

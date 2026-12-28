@@ -1,0 +1,14 @@
+2026-12-27 19:29:03 indexes: Linux 16%, Windows 0%
+2026-12-27 19:46:37 compare-1thread: Linux 16%, Windows 3%
+2026-12-27 20:11:06 compare-16threads: Linux 18%, Windows 5%
+2026-12-27 20:30:30 prefetch-ab: Linux 13%, Windows 8%
+2026-12-27 20:47:43 profile: Linux 6%, Windows 6%
+2026-12-27 20:52:03 profile-libraries: Linux 7%, Windows 3%
+2026-12-27 20:58:42 kernels: Linux 19%, Windows 9%
+2026-12-27 21:23:50 quantization-graph: Linux 14%, Windows 2%
+2026-12-27 21:38:09 quantization-1thread: Linux 7%, Windows 8%
+2026-12-27 21:52:43 quantization-16threads: Linux 6%, Windows 0%
+2026-12-27 21:59:26 deletes: Linux 20%, Windows 12%
+2026-12-27 22:12:26 threads: Linux 6%, Windows 1%
+2026-12-27 22:25:59 sift1m-detail: Linux 10%, Windows 0%
+2026-12-27 23:18:20 build-threads: Linux 6%, Windows 0%

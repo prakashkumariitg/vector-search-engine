@@ -1,0 +1,19 @@
+data: 10,000 x 128 base vectors, 100 queries; recall@10 against exact search
+
+1. build (M 16, efConstruction 200): 1.40 s on one thread, 0.25 s on all 16 (5.6x)
+
+2. search, one thread:
+   ef   recall@10   us/query
+    10   0.9370        21.5
+    20   0.9800        26.2
+    40   0.9960        43.1
+    80   0.9980        75.2
+   all threads: answers identical to one thread: True
+
+3. int8 codes: 4.9 MiB of floats -> 1.2 MiB of codes (4x smaller); recall@10 0.9900 with codes alone, 1.0000 re-ranking the best 20 with floats
+
+4. deleted 1,088 vectors (every query's nearest neighbour and 10% more): deleted ids returned: 0; recall@10 at ef 80 against the survivors: 0.9990
+
+5. save with deletions refused: True; saved and loaded: answers identical: True; one byte flipped: load rejected: True
+
+every claim checked

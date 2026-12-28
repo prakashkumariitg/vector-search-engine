@@ -1,0 +1,6 @@
+ok data/clustered100k/clustered100k_base.fvecs
+ok data/clustered100k/clustered100k_groundtruth.ivecs
+ok data/clustered100k/clustered100k_query.fvecs
+ok data/sift/sift_base.fvecs
+ok data/sift/sift_groundtruth.ivecs
+ok data/sift/sift_query.fvecs

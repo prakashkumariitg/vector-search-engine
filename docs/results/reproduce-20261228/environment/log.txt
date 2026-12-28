@@ -1,0 +1,8 @@
+date 2026-12-27 19:18:09 UTC
+commit 85371d2894b51839cc1ceb69bbf96dbb752fa614
+cpu AMD Ryzen 7 7435HS; 16 logical CPUs
+memory 11 GiB visible to Linux
+os Ubuntu 26.04.1 LTS; kernel 6.18.58.1-microsoft-standard-WSL2
+g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0; cmake version 4.2.3; perf version 7.0.14
+build type Release
+python 3.14.4; numpy 2.5.5; hnswlib 0.8.0; faiss-cpu 1.16.1; pybind11 3.1.0; pytest 9.2.0; matplotlib 3.11.2

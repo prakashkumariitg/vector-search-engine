@@ -1,0 +1,2 @@
+3addb9f: 3addb9f MSVC: disable C4996 around std::getenv (suppress applied to the #endif line)
+056bcfa: 056bcfa B7 session 1: profile search with perf (counters, call stacks, flamegraph)

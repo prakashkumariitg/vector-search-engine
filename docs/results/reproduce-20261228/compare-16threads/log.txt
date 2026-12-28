@@ -1,0 +1,42 @@
+AMD Ryzen 7 7435HS; Ubuntu 26.04.1 LTS; kernel 6.18.58.1-microsoft-standard-WSL2; not pinned; 16 search / 16 build threads; 3 runs, 2.0 s per ef; results in results/reproduce-20261228/compare-16threads/sift-20261227-201106
+run 1 vsearch  build  96.84 s, load before 18.1%
+run 1 hnswlib  build  85.93 s, load before 88.4%  (high load)
+run 1 faiss    build  95.21 s, load before 97.8%  (high load)
+run 2 hnswlib  build  85.11 s, load before 98.7%  (high load)
+run 2 faiss    build  95.79 s, load before 100.1%  (high load)
+run 2 vsearch  build  97.63 s, load before 98.5%  (high load)
+run 3 faiss    build  95.36 s, load before 100.5%  (high load)
+run 3 vsearch  build  96.66 s, load before 96.4%  (high load)
+run 3 hnswlib  build  85.36 s, load before 100.3%  (high load)
+
+| library | ef | recall@10 | QPS median (min-max) | build s median |
+|---|---:|---:|---:|---:|
+| faiss | 10 | 0.7157 | 122,848 (122,829-123,030) | 95.36 |
+| faiss | 20 | 0.8457 | 79,136 (78,956-79,198) | 95.36 |
+| faiss | 40 | 0.9337 | 47,610 (47,324-47,687) | 95.36 |
+| faiss | 80 | 0.9775 | 27,154 (26,985-27,257) | 95.36 |
+| faiss | 120 | 0.9890 | 18,953 (18,869-19,403) | 95.36 |
+| faiss | 200 | 0.9959 | 11,579 (11,035-12,183) | 95.36 |
+| faiss | 400 | 0.9988 | 6,103 (6,009-6,309) | 95.36 |
+| hnswlib | 10 | 0.7082 | 106,706 (106,491-106,950) | 85.36 |
+| hnswlib | 20 | 0.8388 | 68,223 (68,196-68,361) | 85.36 |
+| hnswlib | 40 | 0.9270 | 40,632 (40,527-40,664) | 85.36 |
+| hnswlib | 80 | 0.9743 | 22,802 (22,801-22,810) | 85.36 |
+| hnswlib | 120 | 0.9878 | 16,101 (16,096-16,142) | 85.36 |
+| hnswlib | 200 | 0.9957 | 10,357 (10,345-10,416) | 85.36 |
+| hnswlib | 400 | 0.9987 | 5,718 (5,716-5,722) | 85.36 |
+| vsearch | 10 | 0.7055 | 105,903 (99,783-106,535) | 96.84 |
+| vsearch | 20 | 0.8370 | 69,566 (69,501-69,579) | 96.84 |
+| vsearch | 40 | 0.9265 | 42,074 (41,994-42,082) | 96.84 |
+| vsearch | 80 | 0.9740 | 23,760 (23,740-23,814) | 96.84 |
+| vsearch | 120 | 0.9878 | 16,769 (16,747-16,772) | 96.84 |
+| vsearch | 200 | 0.9955 | 10,728 (10,694-10,729) | 96.84 |
+| vsearch | 400 | 0.9987 | 5,876 (5,864-5,882) | 96.84 |
+| recall@10 | faiss QPS | hnswlib QPS | vsearch QPS | faiss / vsearch | hnswlib / vsearch |
+|---:|---:|---:|---:|---:|---:|
+| 0.9 | 57,831 | 47,615 | 48,821 | 1.18× | 0.98× |
+| 0.95 | 38,629 | 30,688 | 31,713 | 1.22× | 0.97× |
+| 0.97 | 29,894 | 24,042 | 24,936 | 1.20× | 0.96× |
+| 0.99 | 17,629 | 14,244 | 14,742 | 1.20× | 0.97× |
+| 0.995 | 12,316 | 10,754 | 11,043 | 1.12× | 0.97× |
+results/reproduce-20261228/compare-16threads/recall-qps.png
